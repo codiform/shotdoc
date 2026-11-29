@@ -1,0 +1,9 @@
+<!doctype html><meta charset=utf-8><title>Frames</title>
+<style>body{margin:0;background:rgb(245,245,245)} div{width:100px;height:50px;background:rgb(200,0,0)}</style>
+<div></div>
+<script>
+// Counts the animation frames that ran a callback, so a test can tell that a capture waited for them.
+window.framesRun = 0;
+const raf = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = (fn) => raf((t) => { window.framesRun++; fn(t); });
+</script>

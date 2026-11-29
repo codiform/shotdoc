@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><title>No frames</title>
+<style>body{margin:0;background:rgb(245,245,245)} div{width:100px;height:50px;background:rgb(200,0,0)}</style>
+<div></div>
+<script>
+// A page whose animation frames never run, as when it is never drawn.
+window.requestAnimationFrame = () => 0;
+</script>

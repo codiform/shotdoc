@@ -61,6 +61,32 @@ async function waitUntilReady(locator: Locator): Promise<void> {
   );
 }
 
+/**
+ * Waits until the page has been drawn, by letting two animation frames run: a callback in the
+ * second one runs after the first frame was produced. The browser refuses to capture a page it has
+ * not drawn yet, which a viewport capture straight after a `goto` could otherwise ask for.
+ */
+async function waitUntilDrawn(page: Page, name: string): Promise<void> {
+  const drawn = await page.evaluate(
+    (timeout) =>
+      new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), timeout);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            clearTimeout(timer);
+            resolve(true);
+          }),
+        );
+      }),
+    TIMEOUT_MS,
+  );
+  if (!drawn) {
+    throw new ShotdocError(
+      `screenshot "${name}": the page was not drawn: no animation frame ran for ${TIMEOUT_MS / 1000} seconds`,
+    );
+  }
+}
+
 interface Geometry {
   rects: Rect[];
   page: { width: number; height: number };
@@ -327,6 +353,7 @@ async function capture(
   const shotOpts = { ...SHOT_OPTS, ...fx.opts };
 
   if (!step.target) {
+    await waitUntilDrawn(page, step.name);
     save(path, await page.screenshot(shotOpts), step.name, fx.masked);
     return;
   }
