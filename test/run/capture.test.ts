@@ -8,7 +8,7 @@ import type { Step } from '../../src/parse/types.js';
 import { takeScreenshot } from '../../src/run/capture.js';
 import { runDocument } from '../../src/run/run.js';
 import { Session } from '../../src/run/session.js';
-import { md, testConfig } from '../helpers/run.js';
+import { md, runThen, testConfig } from '../helpers/run.js';
 import { type FixtureServer, startFixtureServer } from '../helpers/server.js';
 import { pixel, shoot, solidWithBorder } from '../helpers/shot.js';
 
@@ -216,6 +216,30 @@ describe('blank captures', () => {
     const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-blank-'));
     try {
       await expect(runDocument(blocks, { config, file: 'doc.md', stageDir })).rejects.toThrow(/is blank/);
+      expect(readdirSync(stageDir)).toEqual([]);
+    } finally {
+      rmSync(stageDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a viewport capture waits for the page to be drawn', () => {
+  test('straight after goto, it lets two animation frames pass', async () => {
+    const frames = await runThen(md(go('frames.html', '{name: a}')), server.url, (p) =>
+      p.evaluate(() => (window as unknown as { framesRun: number }).framesRun),
+    );
+    expect(frames).toBeGreaterThanOrEqual(2);
+    const { a } = await shoot(server.url, go('frames.html', '{name: a}'));
+    expect([a!.width, a!.height]).toEqual([2560, 1600]);
+  });
+
+  test('a page that is never drawn fails after the timeout and writes no image', async () => {
+    const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-noframes-'));
+    try {
+      const blocks = parseDocument(md(go('noframes.html', '{name: a}')), 'doc.md', { baseUrl: server.url });
+      await expect(runDocument(blocks, { config: testConfig(server.url), file: 'doc.md', stageDir })).rejects.toThrow(
+        /screenshot "a": the page was not drawn: no animation frame ran for 10 seconds/,
+      );
       expect(readdirSync(stageDir)).toEqual([]);
     } finally {
       rmSync(stageDir, { recursive: true, force: true });
