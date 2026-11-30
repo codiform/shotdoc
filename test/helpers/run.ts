@@ -67,3 +67,26 @@ export async function runThen<T>(
     rmSync(stageDir, { recursive: true, force: true });
   }
 }
+
+/**
+ * Runs a Markdown document's blocks in one session and returns how long each block took, in
+ * milliseconds. Launching the browser is not counted, so a block's time is that of its own steps.
+ */
+export async function timeBlocks(source: string, baseUrl: string, over: Partial<Config> = {}): Promise<number[]> {
+  const config = testConfig(baseUrl, over);
+  const blocks = parseDocument(source, 'doc.md', { baseUrl: config.baseUrl });
+  const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-time-'));
+  const session = await Session.start(config);
+  try {
+    const times: number[] = [];
+    for (const block of blocks) {
+      const started = performance.now();
+      await runBlock(block, { session, file: 'doc.md', stageDir });
+      times.push(performance.now() - started);
+    }
+    return times;
+  } finally {
+    await session.close();
+    rmSync(stageDir, { recursive: true, force: true });
+  }
+}
