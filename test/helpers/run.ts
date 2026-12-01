@@ -76,7 +76,7 @@ export async function timeBlocks(source: string, baseUrl: string, over: Partial<
   const config = testConfig(baseUrl, over);
   const blocks = parseDocument(source, 'doc.md', { baseUrl: config.baseUrl });
   const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-time-'));
-  const session = await Session.start(config);
+  const session = config.auth ? await startLoggedIn({ ...config, auth: config.auth }) : await Session.start(config);
   try {
     const times: number[] = [];
     for (const block of blocks) {
