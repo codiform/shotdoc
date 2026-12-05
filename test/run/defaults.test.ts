@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { md, runThen } from '../helpers/run.js';
+import { md, runThen, timeBlocks } from '../helpers/run.js';
 import { type FixtureServer, startFixtureServer } from '../helpers/server.js';
 import { type Image, pixel, shootDocument } from '../helpers/shot.js';
 
@@ -134,12 +134,19 @@ describe('opting out', () => {
 });
 
 describe('default targets need not match', () => {
-  test('a default that matches nothing neither fails nor waits for the timeout', async () => {
-    const started = Date.now();
-    const { s } = await run('hide: [{text: Nowhere}]\nmask: [".nope"]', page('{name: s}'));
-    expect(Date.now() - started).toBeLessThan(8000); // a missing own target waits 10 s, then fails
+  const MISSING = 'hide: [{text: Nowhere}]\nmask: [".nope"]';
+
+  test('a default that matches nothing does not fail', async () => {
+    const { s } = await run(MISSING, page('{name: s}'));
     expect(px(s, AT_BANNER)).toEqual(YELLOW);
     expect(px(s, AT_A)).toEqual(RED);
+  });
+
+  test('a default that matches nothing is not waited for', async () => {
+    // The page is loaded and captured once first, so only the second capture is timed.
+    const source = doc(MISSING, page('{name: warm, defaults: false}'), '- screenshot: {name: s}');
+    const [, timed] = await timeBlocks(source, server.url, { deviceScaleFactor: 1 });
+    expect(timed).toBeLessThan(8000); // a missing own target waits 10 s, then fails
   });
 
   test('a default mask outside the captured region leaves the image as it was', async () => {
