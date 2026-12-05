@@ -56,14 +56,17 @@ export async function runThen<T>(
   const config = testConfig(baseUrl, over);
   const blocks = parseDocument(source, 'doc.md', { baseUrl: config.baseUrl });
   const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-then-'));
-  const session = config.auth ? await startLoggedIn({ ...config, auth: config.auth }) : await Session.start(config);
   try {
-    for (const block of blocks) {
-      await runBlock(block, { session, file: 'doc.md', stageDir });
+    const session = config.auth ? await startLoggedIn({ ...config, auth: config.auth }) : await Session.start(config);
+    try {
+      for (const block of blocks) {
+        await runBlock(block, { session, file: 'doc.md', stageDir });
+      }
+      return await inspect(session.page);
+    } finally {
+      await session.close();
     }
-    return await inspect(session.page);
   } finally {
-    await session.close();
     rmSync(stageDir, { recursive: true, force: true });
   }
 }
@@ -76,17 +79,20 @@ export async function timeBlocks(source: string, baseUrl: string, over: Partial<
   const config = testConfig(baseUrl, over);
   const blocks = parseDocument(source, 'doc.md', { baseUrl: config.baseUrl });
   const stageDir = mkdtempSync(join(tmpdir(), 'shotdoc-time-'));
-  const session = config.auth ? await startLoggedIn({ ...config, auth: config.auth }) : await Session.start(config);
   try {
-    const times: number[] = [];
-    for (const block of blocks) {
-      const started = performance.now();
-      await runBlock(block, { session, file: 'doc.md', stageDir });
-      times.push(performance.now() - started);
+    const session = config.auth ? await startLoggedIn({ ...config, auth: config.auth }) : await Session.start(config);
+    try {
+      const times: number[] = [];
+      for (const block of blocks) {
+        const started = performance.now();
+        await runBlock(block, { session, file: 'doc.md', stageDir });
+        times.push(performance.now() - started);
+      }
+      return times;
+    } finally {
+      await session.close();
     }
-    return times;
   } finally {
-    await session.close();
     rmSync(stageDir, { recursive: true, force: true });
   }
 }
