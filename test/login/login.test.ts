@@ -62,6 +62,17 @@ describe('shotdoc login', () => {
     expect(readdirSync(join(dir, '.shotdoc'))).toEqual(['auth.json']);
   });
 
+  test('logs in with the configured browser', async () => {
+    let engine: string | undefined;
+    const ready = async (page: Page) => {
+      engine = page.context().browser()?.browserType().name();
+      await logIn(page);
+    };
+    await runLogin({ ...config(), browser: { name: 'firefox' } }, { headless: true, ready });
+    expect(engine).toBe('firefox');
+    expect(readFileSync(stateFile(), 'utf8')).toContain(SESSION_VALUE);
+  });
+
   test('nothing it returns contains a cookie value or the typed password', async () => {
     const result = await runLogin(config(), { headless: true, ready: logIn });
     const shown = JSON.stringify(result);

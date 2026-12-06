@@ -68,10 +68,27 @@ export function readSavedSession(auth: Auth): { cookies: unknown[]; origins: unk
   return { cookies: state.cookies, origins: state.origins };
 }
 
+/**
+ * Makes a session saved by Firefox or WebKit restorable in a Chromium browser. Those two save a cookie
+ * that was set with no `SameSite` attribute as `None`; Chromium drops a `None` cookie that is not `Secure`,
+ * and the login would be lost without a word. Such a cookie is restored as `Lax`, which is what Chromium
+ * gives a cookie with no attribute. Only the copy in memory changes, never the saved file.
+ */
+function forChromium(state: { cookies: unknown[]; origins: unknown[] }): { cookies: unknown[]; origins: unknown[] } {
+  const cookies = state.cookies.map((c) => {
+    const cookie = c as { sameSite?: unknown; secure?: unknown } | null;
+    return cookie && typeof cookie === 'object' && cookie.sameSite === 'None' && cookie.secure !== true
+      ? { ...cookie, sameSite: 'Lax' }
+      : c;
+  });
+  return { cookies, origins: state.origins };
+}
+
 /** Starts a build's session from the saved login and proves it still works, before any block runs. */
 export async function startLoggedIn(config: Config & { auth: Auth }): Promise<Session> {
   const auth = config.auth;
-  const state = readSavedSession(auth);
+  const saved = readSavedSession(auth);
+  const state = config.browser.name === 'firefox' || config.browser.name === 'webkit' ? saved : forChromium(saved);
   let session: Session;
   try {
     session = await Session.start(config, { storageState: state as never });

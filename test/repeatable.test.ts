@@ -5,6 +5,7 @@ import { PNG } from 'pngjs';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { build } from '../src/build.js';
 import { FENCE } from './helpers/fence.js';
+import { testConfigYaml } from './helpers/run.js';
 import { type FixtureServer, startFixtureServer } from './helpers/server.js';
 import { countPixels } from './helpers/shot.js';
 
@@ -16,7 +17,7 @@ beforeAll(async () => {
 afterAll(() => server.close());
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'shotdoc-repeat-'));
-  writeFileSync(join(cwd, 'shotdoc.config.yaml'), `baseUrl: ${server.url}\n`);
+  writeFileSync(join(cwd, 'shotdoc.config.yaml'), testConfigYaml(server.url));
 });
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 

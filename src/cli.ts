@@ -3,7 +3,7 @@ import { dirname, relative } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { build } from './build.js';
 import { LoginRequiredError, ShotdocError, ShotdocErrors } from './errors.js';
-import { install } from './install.js';
+import { install, splitInstallArgs } from './install.js';
 import { login } from './login.js';
 
 /** Exit statuses. */
@@ -16,7 +16,7 @@ const EXIT_LOGIN_REQUIRED = 3;
 
 const USAGE = `Usage: shotdoc build [--config <file>] <file.md>
        shotdoc login [--config <file>] [<file.md>]
-       shotdoc install [<options>] [<browser>...]
+       shotdoc install [--config <file>] [<options>] [<browser>...]
 
 Runs the shotdoc blocks in <file.md> and writes the built Markdown and screenshots
 to the output directory (default: build/).
@@ -28,8 +28,10 @@ shotdoc login opens a browser at the configuration's \`auth.url\` so you can log
 saves the session for builds. A build exits with status 3 when the saved login is missing or no
 longer valid.
 
-shotdoc install installs the browser shotdoc drives (Chromium unless you name another) using the
-Playwright that shotdoc itself uses, so the browser matches. Options go to Playwright's installer:
+shotdoc install installs the browser shotdoc drives, using the Playwright that shotdoc itself uses,
+so the browser matches. Unless you name a browser, it is the one the configuration chooses with
+\`browser\` (--config <file>, otherwise shotdoc.config.yaml in the current directory), or Chromium
+when there is no configuration or it sets no \`browser\`. Other options go to Playwright's installer:
 shotdoc install --with-deps, shotdoc install --dry-run.`;
 
 interface LoginArgs {
@@ -126,8 +128,13 @@ export async function main(argv: string[]): Promise<number> {
     return runLoginCommand(rest);
   }
   if (command === 'install') {
+    const split = splitInstallArgs(rest);
+    if (typeof split === 'string') {
+      console.error(`error: ${split}\n\n${USAGE}`);
+      return EXIT_USAGE;
+    }
     try {
-      return await install(rest);
+      return await install(split.rest, split.config === undefined ? {} : { config: split.config });
     } catch (e) {
       return report(e);
     }

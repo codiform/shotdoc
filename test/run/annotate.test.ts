@@ -93,7 +93,12 @@ describe('badge', () => {
     const s = await one(page('{name: s, target: "#a", padding: 0, annotate: [{badge: "#a"}]}'));
     expect([s.width, s.height]).toEqual([114, 64]);
     expect(pixel(s, 391 - 386, 300 - 286)).toEqual(PINK);
-    expect(pixel(s, 0, 14)).toEqual(WHITE);
+    // The outermost pixel is the circle's antialiased edge: WebKit draws it one level off white.
+    const edge = pixel(s, 0, 14);
+    expect(
+      edge.every((v) => v >= 252),
+      `edge pixel ${edge}`,
+    ).toBe(true);
     expect(pixel(s, 1, 14)).toEqual(WHITE);
   });
 

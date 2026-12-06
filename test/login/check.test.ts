@@ -8,7 +8,7 @@ import { LoginRequiredError } from '../../src/errors.js';
 import { runLoginCheck } from '../../src/run/login.js';
 import { Session } from '../../src/run/session.js';
 import { type AuthServer, SESSION_VALUE, startAuthServer } from '../helpers/auth-server.js';
-import { md, runMd, runThen, testConfig } from '../helpers/run.js';
+import { md, runMd, runThen, testConfig, testConfigYaml } from '../helpers/run.js';
 
 let server: AuthServer;
 let dir: string;
@@ -160,7 +160,10 @@ describe('a whole build with a saved login', () => {
   test('writes the logged-in screenshots and nothing from the session', async () => {
     writeFileSync(
       join(dir, 'shotdoc.config.yaml'),
-      `baseUrl: ${server.url}\nauth:\n  url: /login\n  check: {url: /secure, visible: 'h1:has-text("Secure Area")'}\n`,
+      testConfigYaml(
+        server.url,
+        'auth:\n  url: /login\n  check: {url: /secure, visible: \'h1:has-text("Secure Area")\'}\n',
+      ),
     );
     writeFileSync(join(dir, 'g.md'), md('- goto: /secure\n- screenshot: {name: secure}'));
     saveState(LOGGED_IN, auth(undefined, join(dir, '.shotdoc/auth.json')));

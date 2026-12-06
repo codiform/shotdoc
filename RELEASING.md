@@ -15,7 +15,8 @@ shotdoc is published to npm as `shotdoc`. It stays below 1.0.0 until the project
    npm run smoke:package
    ```
 
-3. Look at what would be published:
+3. Update `CHANGELOG.md`: rename the `Unreleased` section to the new version and today's date, add an empty `Unreleased` above it, and update the links at the bottom. Commit this before setting the version.
+4. Look at what would be published:
 
    ```sh
    npm publish --dry-run
@@ -48,7 +49,7 @@ Publishing needs an npm account that can publish `shotdoc`, with two-factor auth
    git push origin v0.1.0
    ```
 
-4. Create a GitHub release for the tag, with the notes for that version.
+4. Create a GitHub release for the tag, with that version's section of `CHANGELOG.md` as its notes.
 5. Check the package page on npmjs.com, including that the README's links work.
 
 ## A bad release
