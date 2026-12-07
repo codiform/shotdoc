@@ -115,7 +115,7 @@ describe('launch failure messages', () => {
     expect(firefox).toContain('looked for /cache/ms-playwright/firefox-1/firefox/firefox');
     expect(firefox).toMatch(/Install the matching browser with: shotdoc install firefox$/);
     expect(launchFailureMessage(PLAYWRIGHT_MISSING, { name: 'webkit' })).toMatch(/shotdoc install webkit$/);
-    expect(launchFailureMessage(PLAYWRIGHT_MISSING, { name: 'chromium' })).toMatch(/with: shotdoc install$/);
+    expect(launchFailureMessage(PLAYWRIGHT_MISSING, { name: 'chromium' })).toMatch(/with: shotdoc install chromium$/);
   });
 
   test('a missing installed browser names it and where it looked, and does not suggest shotdoc install', () => {

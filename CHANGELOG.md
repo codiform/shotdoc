@@ -12,7 +12,7 @@ All notable changes to shotdoc are recorded here. The format follows [Keep a Cha
 
 ### Changed
 
-- The missing-browser message gives the install command for the configured browser, such as `shotdoc install firefox`. A missing Chrome or Edge has its own message, which says where shotdoc looked.
+- The missing-browser message gives the install command for the browser by name, such as `shotdoc install firefox`. A missing Chrome or Edge has its own message, which says where shotdoc looked.
 
 ## [0.1.2] - 2026-11-29
 

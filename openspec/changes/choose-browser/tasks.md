@@ -15,7 +15,7 @@
 - [x] 2.4 Confirm `shotdoc login` follows the setting: verify with a test in `test/login/` that runs the login flow headless with `browser: firefox` and saves a session
 - [x] 2.5 Add the cross-browser login test: save a session with Chromium, build with Firefox against the login fixture, and verify the check passes and the screenshot shows the logged-in view
 - [x] 2.6 Add a "Browsers" section to the README: the three kinds of choice, that `shotdoc install <name>` installs a Playwright browser, that images differ between browsers so a project should keep to one, and that installed Chrome and Edge update on their own; verify the section's configuration examples load with `loadConfig` in `test/readme.test.ts`
-- [x] 2.7 Restore a saved cookie that is `SameSite=None` and not `Secure` as `Lax` when the build browser is Chromium, Chrome or Edge, leaving the saved file as it is; verify by adding WebKit-to-Chromium and Firefox-to-Chromium to the cross-browser login test
+- [x] 2.7 Restore a saved cookie that is `SameSite=None` and not `Secure` as `Lax` for every build browser except Firefox, leaving the saved file as it is; verify by adding WebKit-to-Chromium and Firefox-to-Chromium to the cross-browser login test
 
 ## 3. Install follows the configuration
 

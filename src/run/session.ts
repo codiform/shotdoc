@@ -117,8 +117,9 @@ function missingBrowserMessage(launchError: string, browser: BrowserChoice): str
   } catch {
     // The message is still useful without the version.
   }
-  // The browser is named unless it is the default: the command is then right wherever it is run.
-  const command = browser.name === 'chromium' ? 'shotdoc install' : `shotdoc install ${browser.name}`;
+  // The browser is always named: plain `shotdoc install` follows the configuration where it is run, which
+  // may not be the one this build used.
+  const command = `shotdoc install ${browser.name}`;
   return [
     `the browser shotdoc needs is not installed${looked ? ` (looked for ${looked})` : ''}.`,
     `shotdoc uses Playwright${version ? ` ${version}` : ''}, which only runs the browser build it was released with; a browser installed by a different Playwright version does not count.`,

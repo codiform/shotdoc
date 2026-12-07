@@ -22,11 +22,11 @@
 - **THEN** the installer receives `--dry-run` and neither `--config` nor the file path
 
 ### Requirement: Missing browser message
-When the browser needed to build or log in is one that Playwright installs (`chromium`, `firefox` or `webkit`) and it is not installed, shotdoc SHALL stop with an error that says the browser is missing, names the location where it looked and the Playwright version it expects, says that a browser installed by a different Playwright version does not count, and gives the command that installs it: `shotdoc install` for Chromium, and `shotdoc install <name>` for another browser. It SHALL not write any output.
+When the browser needed to build or log in is one that Playwright installs (`chromium`, `firefox` or `webkit`) and it is not installed, shotdoc SHALL stop with an error that says the browser is missing, names the location where it looked and the Playwright version it expects, says that a browser installed by a different Playwright version does not count, and gives the command that installs it by name: `shotdoc install <name>`, for Chromium too, so that the command does not depend on which configuration `shotdoc install` would find where it is run. It SHALL not write any output.
 
 #### Scenario: Browser missing
 - **WHEN** `shotdoc build` is run and the browser is not installed
-- **THEN** it exits non-zero, writes no output, and the error names the missing location, the Playwright version, and `shotdoc install`
+- **THEN** it exits non-zero, writes no output, and the error names the missing location, the Playwright version, and `shotdoc install chromium`
 
 #### Scenario: Configured browser missing
 - **WHEN** the configuration has `browser: firefox`, Firefox is not installed, and `shotdoc build` is run

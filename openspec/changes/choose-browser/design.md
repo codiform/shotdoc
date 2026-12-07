@@ -14,7 +14,7 @@ A trial on 5 December 2026 replaced that call with an engine chosen by an enviro
 | WebKit (Playwright build) | 511 | A badge's white border measured `254,254,254`, not `255,255,255` |
 | Microsoft Edge (installed) | 498 | Timeouts under a full parallel run; 2 of 67 when three files ran alone |
 
-Google Chrome was not installed on the trial machine, so the `chrome` name was not run. A session saved in each of Chromium, Firefox and WebKit restored in all three (cookie and local storage, nine combinations). That trial's cookie did not show a case found during implementation: see "A saved session is adjusted for Chromium" below.
+Google Chrome was not installed on the trial machine, so the `chrome` name was not run. A session saved in each of Chromium, Firefox and WebKit restored in all three (cookie and local storage, nine combinations). That trial's cookie did not show a case found during implementation: see "A saved session is adjusted for browsers that would drop its cookies" below.
 
 ## Goals / Non-Goals
 
@@ -58,7 +58,7 @@ A relative path resolves against the configuration file's directory, as `outDir`
 
 ### Error messages by kind of browser
 
-- A Playwright browser that is missing keeps today's message, with the install command naming the browser when it is not Chromium (`shotdoc install firefox`).
+- A Playwright browser that is missing keeps today's message, with the install command always naming the browser (`shotdoc install firefox`, `shotdoc install chromium`).
 - An installed Chrome or Edge that is missing gets its own message: the name, where Playwright looked (its error carries the path), and "install it or choose another browser". `shotdoc install` is not suggested, because the point of these names is to use a browser the user manages.
 
 ### `shotdoc install` follows the configuration, and reserves one option
@@ -67,7 +67,7 @@ With no browser named, install loads the configuration and installs its browser.
 
 Every argument still goes to Playwright's installer unchanged, except `--config` and its value, which are removed first. Removing them first matters: install decides whether a browser was named by looking for an argument that does not start with `-`, and the file path would otherwise count as one.
 
-The missing-browser message keeps naming the browser (`shotdoc install firefox`) instead of plain `shotdoc install`. A build may have found its configuration by searching upward from the document or through `--config`; plain `shotdoc install` in the working directory might not find the same file, and the named form is right wherever it is run.
+The missing-browser message names the browser (`shotdoc install firefox`) instead of plain `shotdoc install`, for Chromium as well. A build may have found its configuration by searching upward from the document or through `--config`; plain `shotdoc install` in the working directory might not find the same file, and the named form is right wherever it is run.
 
 When the configuration names Chrome or Edge, or gives `executablePath`, install runs nothing, says the browser is not one shotdoc installs, and exits 0. Playwright's installer can install branded Chrome and Edge system-wide, but someone who chose an installed browser is managing it themself; `shotdoc install chrome` remains available by naming it.
 
@@ -79,9 +79,9 @@ When the configuration names Chrome or Edge, or gives `executablePath`, install 
 
 `loadConfig` fills in `{ name: 'chromium' }` when the key is absent, and resolves `executablePath` to an absolute path. `Session.start` reads it and no caller passes a browser separately. `testConfig` in `test/helpers/run.ts` supplies the same default.
 
-### A saved session is adjusted for Chromium
+### A saved session is adjusted for browsers that would drop its cookies
 
-Firefox and WebKit save a cookie that was set with no `SameSite` attribute as `sameSite: "None"`. Chromium drops a `None` cookie that is not `Secure` when it restores a session, without an error, so a login saved in Firefox or WebKit failed the check in a Chromium build. When the build browser is Chromium, Chrome or Edge, such a cookie is restored as `Lax`, which is what Chromium gives a cookie with no attribute. Chromium would never have accepted the cookie as saved, so nothing that worked before changes. Only the copy in memory is changed; the saved file is not rewritten.
+Firefox and WebKit save a cookie that was set with no `SameSite` attribute as `sameSite: "None"`. Chromium, and WebKit on Linux, drop a `None` cookie that is not `Secure` when they restore a session, without an error, so a login saved in Firefox or WebKit failed the check in a Chromium build, and one saved in Firefox failed in a WebKit build on Linux (found by CI; WebKit on macOS accepts the cookie). For every build browser except Firefox, such a cookie is restored as `Lax`, which is what a cookie with no attribute means. Firefox restores the cookie as saved, so its copy is left alone. Only the copy in memory is changed; the saved file is not rewritten.
 
 *Alternative considered:* narrowing the requirement to "usually carries over". Rejected: the fix is a few lines and the requirement then holds without qualification for cookies and local storage.
 

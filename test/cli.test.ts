@@ -97,7 +97,7 @@ test('a missing browser says where it looked, which Playwright, and how to insta
     expect(r.err).toContain(`looked for ${empty}`);
     expect(r.err).toMatch(/uses Playwright \d+\.\d+\.\d+/);
     expect(r.err).toContain('a browser installed by a different Playwright version does not count');
-    expect(r.err).toMatch(/Install the matching browser with: shotdoc install$/m);
+    expect(r.err).toMatch(/Install the matching browser with: shotdoc install chromium$/m);
     expect(r.err).not.toContain('npx playwright');
     expect(existsSync(join(cwd, 'build', 'g.md'))).toBe(false);
   } finally {
