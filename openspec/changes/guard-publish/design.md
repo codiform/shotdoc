@@ -30,11 +30,11 @@ Checked on npm 11.19.1: during `npm publish --dry-run`, the `prepublishOnly` scr
 
 ### One read of the remote with `git ls-remote`
 
-The script runs `git ls-remote origin refs/heads/main refs/tags/v<version> refs/tags/v<version>^{}` once. That gives the commit `main` points at on GitHub and, for an annotated tag, the commit the tag points at (the `^{}` line; a lightweight tag has only the plain line). Both are compared with `git rev-parse HEAD`.
+The script runs `git ls-remote --heads --tags origin` once and picks out two refs. That gives the commit `main` points at on GitHub and, for an annotated tag, the commit the tag points at (the `^{}` line; a lightweight tag has only the plain line). Both are compared with `git rev-parse HEAD`.
 
 *Alternative considered:* `git fetch` and then comparing with `origin/main`. Rejected: it changes the local repository as a side effect of a check, and still needs a second call for the tag.
 
-Local state comes from `git rev-parse --abbrev-ref HEAD` (branch), `git status --porcelain` (clean tree, which includes untracked files and respects `.gitignore`), and `git rev-parse -q --verify refs/tags/v<version>^{commit}` (the local tag's commit).
+Local state comes from `git symbolic-ref --short -q HEAD` (branch; empty for a detached `HEAD`), `git status --porcelain` (clean tree, which includes untracked files and respects `.gitignore`), and `git rev-parse -q --verify refs/tags/v<version>^{commit}` (the local tag's commit).
 
 ### Findings are collected, then reported together
 

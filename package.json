@@ -31,7 +31,7 @@
   },
   "scripts": {
     "prepack": "npm run build",
-    "prepublishOnly": "npm test",
+    "prepublishOnly": "node scripts/check-release.mjs && npm test",
     "build": "tsc -p tsconfig.build.json",
     "build:examples": "npm run build && node scripts/build-examples.mjs",
     "smoke:package": "node scripts/smoke-package.mjs",
