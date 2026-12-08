@@ -330,6 +330,11 @@ describe('shotdoc install', () => {
 
     test.each([
       ['a missing value', ['install', '--config'], /--config needs a file path/],
+      [
+        'an option in place of the value',
+        ['install', '--config', '--dry-run', 'firefox'],
+        /--config needs a file path/,
+      ],
       ['a repeated option', ['install', '--config', 'a', '--config', 'b'], /more than once/],
     ])('%s for --config is a usage error', async (_name, args, message) => {
       const r = await run(args);

@@ -35,7 +35,9 @@ export function splitInstallArgs(args: string[]): { config?: string; rest: strin
       return '--config was given more than once';
     }
     const value = arg === '--config' ? args[++i] : arg.slice('--config='.length);
-    if (!value) {
+    // An option in the value's place means the path was left out: taking `--dry-run` as the path would
+    // turn a dry run into a real install. A path that does start with `-` can be given as `--config=<file>`.
+    if (!value || (arg === '--config' && value.startsWith('-'))) {
       return '--config needs a file path';
     }
     config = value;

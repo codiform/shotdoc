@@ -40,13 +40,20 @@ const build = async (browser: BrowserChoice) => {
   return { image: images.home, ...who };
 };
 
-/** Whether an installed Chrome or Edge release is on this machine. */
+/**
+ * Whether an installed Chrome or Edge release is on this machine. Only Playwright's "not found" error means
+ * absent: any other launch failure is thrown, so a browser that is installed but broken fails the test
+ * instead of skipping it.
+ */
 async function installed(channel: string): Promise<boolean> {
   try {
     await (await chromium.launch({ channel })).close();
     return true;
-  } catch {
-    return false;
+  } catch (e) {
+    if (/is not found at /.test(String((e as Error).message))) {
+      return false;
+    }
+    throw e;
   }
 }
 
