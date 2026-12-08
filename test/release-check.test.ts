@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { releaseProblems } from '../scripts/check-release.mjs';
 
 const script = join(import.meta.dirname, '..', 'scripts', 'check-release.mjs');
@@ -59,6 +59,19 @@ const commit = (repo: string, file = 'more.txt') => {
   git(repo, 'add', '.');
   git(repo, 'commit', '-q', '-m', 'more');
 };
+
+// The check itself runs git with this process's environment, so the same variables are taken out of it for
+// the length of this file: under a git hook, GIT_DIR would point the check at the real checkout.
+const inherited: Record<string, string | undefined> = {};
+beforeAll(() => {
+  for (const k of Object.keys(process.env).filter((k) => k.startsWith('GIT_'))) {
+    inherited[k] = process.env[k];
+    delete process.env[k];
+  }
+});
+afterAll(() => {
+  Object.assign(process.env, inherited);
+});
 
 describe('the release check', () => {
   test('passes a clean, pushed, tagged main with a changelog section', () => {
@@ -207,6 +220,22 @@ describe('the release check', () => {
     const problems = releaseProblems(repo);
     expect(problems).toEqual([expect.stringContaining('could not read `origin`')]);
     expect(problems[0]).toMatch(/GitHub: .*nowhere\.git/); // git's own complaint is passed on
+  });
+
+  test('a git status that fails is a problem, not a clean tree', () => {
+    const { repo } = release();
+    writeFileSync(join(repo, '.git', 'index'), 'not an index');
+    expect(releaseProblems(repo)).toEqual([
+      expect.stringContaining('could not tell whether the working tree is clean: '),
+    ]);
+  });
+
+  test('a directory that is not a repository is one problem', () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'shotdoc-release-')));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'sub'));
+    writeFileSync(join(dir, 'package.json'), '{"name":"x","version":"0.2.0"}');
+    expect(releaseProblems(dir)).toEqual([expect.stringContaining('could not read the commit to publish')]);
   });
 
   test('a package.json with no version is one problem, not a crash', () => {

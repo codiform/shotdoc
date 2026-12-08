@@ -49,6 +49,16 @@ export function releaseProblems(dir) {
   }
   const tag = `v${version}`;
 
+  // A git command that fails proves nothing: each failure is a finding, never a pass.
+  const head = git(dir, ['rev-parse', '--verify', '-q', 'HEAD^{commit}']);
+  if (!head.ok) {
+    add(
+      `could not read the commit to publish: ${head.said || 'not a git repository, or one with no commits'}`,
+      'Run this in the shotdoc checkout.',
+    );
+    return problems;
+  }
+
   const branch = git(dir, ['symbolic-ref', '--short', '-q', 'HEAD']).out;
   if (branch !== 'main') {
     add(
@@ -58,19 +68,23 @@ export function releaseProblems(dir) {
   }
 
   // Untracked files are asked for by name: the user's git configuration may hide them.
-  const changed = git(dir, ['status', '--porcelain', '--untracked-files=normal']).out;
-  if (changed) {
-    const count = changed.split('\n').length;
+  const status = git(dir, ['status', '--porcelain', '--untracked-files=normal']);
+  if (!status.ok) {
+    add(
+      `could not tell whether the working tree is clean: ${status.said || 'git status failed'}`,
+      'Repair the repository (see: git status), then try again.',
+    );
+  } else if (status.out) {
+    const count = status.out.split('\n').length;
     add(
       `the working tree is not clean: ${count} modified, staged or untracked ${count === 1 ? 'file' : 'files'}.`,
       'Commit or remove them (see: git status).',
     );
   }
 
-  const head = git(dir, ['rev-parse', 'HEAD']).out;
   const remote = remoteRefs(dir, tag);
   const localTag = git(dir, ['rev-parse', '-q', '--verify', `refs/tags/${tag}^{commit}`]);
-  const tagIsHere = localTag.ok && localTag.out === head;
+  const tagIsHere = localTag.ok && localTag.out === head.out;
   if (!localTag.ok) {
     add(
       `there is no tag \`${tag}\` for the version in package.json.`,
@@ -80,7 +94,7 @@ export function releaseProblems(dir) {
     );
   } else if (!tagIsHere) {
     add(
-      `the tag \`${tag}\` is not on the commit being published (it is on ${localTag.out.slice(0, 7)}, HEAD is ${head.slice(0, 7)}).`,
+      `the tag \`${tag}\` is not on the commit being published (it is on ${localTag.out.slice(0, 7)}, HEAD is ${head.out.slice(0, 7)}).`,
       'Publish the tagged commit, or set a new version with `npm version`.',
     );
   }
@@ -92,7 +106,7 @@ export function releaseProblems(dir) {
     );
   } else {
     // On another branch the first finding already says to switch; comparing that branch with main adds nothing.
-    if (branch === 'main' && remote.main !== head) {
+    if (branch === 'main' && remote.main !== head.out) {
       const ahead = remote.main && git(dir, ['merge-base', '--is-ancestor', remote.main, 'HEAD']).ok;
       add(
         '`main` here and on `origin` differ: HEAD is not the commit `main` points at on GitHub.',
@@ -102,7 +116,7 @@ export function releaseProblems(dir) {
       );
     }
     // Only worth saying when the local tag is right: otherwise the finding above already covers it.
-    if (tagIsHere && remote.tag !== head) {
+    if (tagIsHere && remote.tag !== head.out) {
       if (remote.tag) {
         add(
           `the tag \`${tag}\` on \`origin\` points at another commit.`,
