@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { BROWSER_NAMES, loadConfig } from '../src/config.js';
 import { parseDocument } from '../src/parse/document.js';
 import { FENCE } from './helpers/fence.js';
 
@@ -20,7 +22,7 @@ test('every shotdoc example in the README is valid', () => {
 
 test('the README documents the prerequisite and every configuration key', () => {
   expect(readme).toContain('shotdoc install');
-  for (const key of ['baseUrl', 'outDir', 'viewport', 'deviceScaleFactor']) {
+  for (const key of ['baseUrl', 'outDir', 'viewport', 'deviceScaleFactor', 'browser']) {
     expect(readme).toContain(key);
   }
 });
@@ -102,4 +104,29 @@ test('the README opens with the release status and an Install section with the N
 test('the README has nothing that only makes sense inside the repository checkout', () => {
   expect(readme).not.toContain('build:examples');
   expect(readme).not.toContain('](openspec/');
+});
+
+test('the Browsers section names every browser, and its configuration examples load', () => {
+  const section = readme.slice(readme.indexOf('### Browsers'), readme.indexOf('### Base URL and `goto`'));
+  for (const name of BROWSER_NAMES) {
+    expect(section).toContain(`\`${name}\``);
+  }
+  for (const word of ['shotdoc install firefox', 'Choose one browser for a project', 'update themselves']) {
+    expect(section).toContain(word);
+  }
+  const examples = [...section.matchAll(/^```yaml\n([\s\S]*?)^```$/gm)].map((m) => m[1]!);
+  expect(examples.length).toBe(2);
+  const dir = mkdtempSync(join(tmpdir(), 'shotdoc-readme-'));
+  try {
+    const browsers = examples.map((yaml) => {
+      // The example's executable is a path on the reader's machine: stand one in so the rest is checked.
+      const exe = join(dir, 'browser');
+      writeFileSync(exe, '');
+      writeFileSync(join(dir, 'shotdoc.config.yaml'), yaml.replace('/opt/chromium/chrome', exe));
+      return loadConfig(join(dir, 'shotdoc.config.yaml'), dir).browser;
+    });
+    expect(browsers).toEqual([{ name: 'firefox' }, { name: 'chromium', executablePath: join(dir, 'browser') }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -1,5 +1,5 @@
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
-import type { Config } from '../config.js';
+import { type Browser, type BrowserContext, type BrowserType, chromium, firefox, type Page, webkit } from 'playwright';
+import { type BrowserChoice, type Config, isInstalledBrowser } from '../config.js';
 import { ShotdocError } from '../errors.js';
 import { playwrightInfo } from '../install.js';
 
@@ -22,19 +22,20 @@ export class Session {
   }
 
   /**
-   * Starts a browser with a fresh context: clean, or from a saved session. `headless: false` is for
+   * Starts the configured browser with a fresh context: clean, or from a saved session. `headless: false` is for
    * `shotdoc login` only; builds are always headless.
    */
   static async start(config: Config, opts: { storageState?: StorageState; headless?: boolean } = {}): Promise<Session> {
     let browser: Browser;
     try {
-      browser = await chromium.launch({ headless: opts.headless ?? true });
+      const { type, channel } = launcher(config.browser);
+      browser = await type.launch({
+        headless: opts.headless ?? true,
+        ...(channel === undefined ? {} : { channel }),
+        ...(config.browser.executablePath === undefined ? {} : { executablePath: config.browser.executablePath }),
+      });
     } catch (e) {
-      const msg = (e as Error).message;
-      if (/Executable doesn't exist/i.test(msg)) {
-        throw new ShotdocError(missingBrowserMessage(msg));
-      }
-      throw new ShotdocError(`could not launch the browser: ${msg.split('\n')[0]}`);
+      throw new ShotdocError(launchFailureMessage((e as Error).message, config.browser));
     }
     let context: BrowserContext;
     try {
@@ -74,11 +75,41 @@ export class Session {
   }
 }
 
+/** The Playwright browser type for a choice, and the channel when it is an installed Chrome or Edge. */
+function launcher(browser: BrowserChoice): { type: BrowserType; channel?: string } {
+  if (isInstalledBrowser(browser.name)) {
+    return { type: chromium, channel: browser.name };
+  }
+  return { type: browser.name === 'firefox' ? firefox : browser.name === 'webkit' ? webkit : chromium };
+}
+
+/** Turns Playwright's launch error into a message the author can act on, by kind of browser. */
+export function launchFailureMessage(launchError: string, browser: BrowserChoice): string {
+  if (/distribution '.*' is not found/i.test(launchError)) {
+    return installedBrowserMissingMessage(launchError, browser);
+  }
+  if (/Executable doesn't exist/i.test(launchError)) {
+    return missingBrowserMessage(launchError, browser);
+  }
+  return `could not launch the browser: ${launchError.split('\n')[0]}`;
+}
+
+/**
+ * Explains a missing Chrome or Edge: a browser the user installs, so `shotdoc install` is not the answer.
+ */
+function installedBrowserMissingMessage(launchError: string, browser: BrowserChoice): string {
+  const looked = /is not found at (.+)/i.exec(launchError)?.[1]?.trim();
+  return [
+    `the configured browser \`${browser.name}\` is not installed on this machine${looked ? ` (looked for ${looked})` : ''}.`,
+    'Install that browser, or choose another with `browser` in the configuration.',
+  ].join('\n');
+}
+
 /**
  * Explains a missing browser: where Playwright looked (its message has the path, revision included), which
  * Playwright shotdoc uses, and why a browser from another version does not count.
  */
-function missingBrowserMessage(launchError: string): string {
+function missingBrowserMessage(launchError: string, browser: BrowserChoice): string {
   const looked = /Executable doesn't exist at (.+)/i.exec(launchError)?.[1]?.trim();
   let version: string | undefined;
   try {
@@ -86,9 +117,12 @@ function missingBrowserMessage(launchError: string): string {
   } catch {
     // The message is still useful without the version.
   }
+  // The browser is always named: plain `shotdoc install` follows the configuration where it is run, which
+  // may not be the one this build used.
+  const command = `shotdoc install ${browser.name}`;
   return [
     `the browser shotdoc needs is not installed${looked ? ` (looked for ${looked})` : ''}.`,
     `shotdoc uses Playwright${version ? ` ${version}` : ''}, which only runs the browser build it was released with; a browser installed by a different Playwright version does not count.`,
-    'Install the matching browser with: shotdoc install',
+    `Install the matching browser with: ${command}`,
   ].join('\n');
 }

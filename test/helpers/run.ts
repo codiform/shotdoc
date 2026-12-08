@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from 'playwright';
-import type { Config } from '../../src/config.js';
+import { type BrowserName, type Config, PLAYWRIGHT_BROWSERS } from '../../src/config.js';
 import { parseDocument } from '../../src/parse/document.js';
 import { startLoggedIn } from '../../src/run/login.js';
 import { runDocument } from '../../src/run/run.js';
@@ -11,12 +11,34 @@ import type { Shot } from '../../src/run/steps.js';
 import { runBlock } from '../../src/run/steps.js';
 import { FENCE } from './fence.js';
 
+/**
+ * The browser the suite runs in: Chromium, or the Playwright browser named by `SHOTDOC_TEST_BROWSER`. The
+ * variable exists only for these tests; shotdoc itself reads the browser from the configuration.
+ */
+function suiteBrowser(): BrowserName {
+  const name = process.env.SHOTDOC_TEST_BROWSER || 'chromium';
+  if (!(PLAYWRIGHT_BROWSERS as readonly string[]).includes(name)) {
+    throw new Error(`SHOTDOC_TEST_BROWSER must be one of ${PLAYWRIGHT_BROWSERS.join(', ')}: got ${name}`);
+  }
+  return name as BrowserName;
+}
+
+/**
+ * The text of a configuration file for tests that build through one: the base URL, and the suite's browser
+ * when it is not the default. `rest` is further YAML lines.
+ */
+export function testConfigYaml(baseUrl: string, rest = ''): string {
+  const browser = suiteBrowser();
+  return `baseUrl: ${baseUrl}\n${browser === 'chromium' ? '' : `browser: ${browser}\n`}${rest}`;
+}
+
 export function testConfig(baseUrl: string, over: Partial<Config> = {}): Config {
   return {
     baseUrl,
     outDir: join(tmpdir(), 'shotdoc-unused'),
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
+    browser: { name: suiteBrowser() },
     ...over,
   };
 }

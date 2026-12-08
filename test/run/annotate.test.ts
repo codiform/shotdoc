@@ -93,7 +93,12 @@ describe('badge', () => {
     const s = await one(page('{name: s, target: "#a", padding: 0, annotate: [{badge: "#a"}]}'));
     expect([s.width, s.height]).toEqual([114, 64]);
     expect(pixel(s, 391 - 386, 300 - 286)).toEqual(PINK);
-    expect(pixel(s, 0, 14)).toEqual(WHITE);
+    // The outermost pixel is the circle's antialiased edge: WebKit draws it one level off white.
+    const edge = pixel(s, 0, 14);
+    expect(
+      edge.every((v) => v >= 252),
+      `edge pixel ${edge}`,
+    ).toBe(true);
     expect(pixel(s, 1, 14)).toEqual(WHITE);
   });
 
@@ -108,7 +113,11 @@ describe('badge', () => {
     let outside = 0;
     for (let y = 416; y < 444; y++) {
       for (let x = 326; x < 354; x++) {
-        if (pixel(alone, x - 300, y - 400).join() === pixel(second, x - 286, y - 386).join()) {
+        // A few levels apart is the same pixel: WebKit on Linux antialiases the border's edge slightly
+        // differently when the image starts at another offset. A digit's pixels differ by far more.
+        const a = pixel(alone, x - 300, y - 400);
+        const b = pixel(second, x - 286, y - 386);
+        if (a.every((v, i) => Math.abs(v - (b[i] ?? 0)) <= 8)) {
           continue;
         }
         const dx = x - 340;
@@ -152,6 +161,8 @@ describe('the page is not disturbed', () => {
     try {
       const p = await s.openPage();
       await p.goto(`${server.url}/annotate.html`);
+      // The fixture adds #late half a second after load: wait for it, or it can arrive between the two probes.
+      await p.locator('#late').waitFor({ state: 'attached' });
       const probe = () =>
         p.evaluate(() => ({
           boxes: [...document.querySelectorAll('section')].map((e) => {

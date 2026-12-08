@@ -5,6 +5,7 @@ import { PNG } from 'pngjs';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'vitest';
 import { build } from '../src/build.js';
 import { FENCE } from './helpers/fence.js';
+import { testConfigYaml } from './helpers/run.js';
 import { type FixtureServer, startFixtureServer } from './helpers/server.js';
 
 let server: FixtureServer;
@@ -15,7 +16,7 @@ beforeAll(async () => {
 afterAll(() => server.close());
 beforeEach(() => {
   cwd = mkdtempSync(join(tmpdir(), 'shotdoc-build-'));
-  writeFileSync(join(cwd, 'shotdoc.config.yaml'), `baseUrl: ${server.url}\n`);
+  writeFileSync(join(cwd, 'shotdoc.config.yaml'), testConfigYaml(server.url));
 });
 afterEach(() => rmSync(cwd, { recursive: true, force: true }));
 
@@ -61,7 +62,7 @@ test('renamed screenshots do not leave stale images', async () => {
 });
 
 test('custom outDir', async () => {
-  write('shotdoc.config.yaml', `baseUrl: ${server.url}\noutDir: docs-out\n`);
+  write('shotdoc.config.yaml', testConfigYaml(server.url, 'outDir: docs-out\n'));
   write('guide.md', GOOD);
   await build('guide.md', cwd);
   expect(existsSync(join(cwd, 'docs-out', 'guide.md'))).toBe(true);
@@ -75,7 +76,7 @@ test('a failing step writes no built file and no images, and leaves source intac
   expect(existsSync(join(cwd, 'build', 'images'))).toBe(false);
   expect(readdirSync(join(cwd, 'build'))).toEqual([]);
   expect(readFileSync(join(cwd, 'guide.md'), 'utf8')).toBe(bad);
-}, 30000);
+});
 
 test('previous output survives a failed rebuild', async () => {
   write('guide.md', GOOD);
@@ -85,10 +86,10 @@ test('previous output survives a failed rebuild', async () => {
   await expect(build('guide.md', cwd)).rejects.toThrow();
   expect(readFileSync(join(cwd, 'build', 'guide.md'), 'utf8')).toBe(before);
   expect(existsSync(join(cwd, 'build', 'images', 'guide', 'home.png'))).toBe(true);
-}, 30000);
+});
 
 test('refuses when the output would overwrite the source', async () => {
-  write('shotdoc.config.yaml', `baseUrl: ${server.url}\noutDir: .\n`);
+  write('shotdoc.config.yaml', testConfigYaml(server.url, 'outDir: .\n'));
   write('guide.md', GOOD);
   await expect(build('guide.md', cwd)).rejects.toThrow(/overwrite the source/);
   expect(readFileSync(join(cwd, 'guide.md'), 'utf8')).toBe(GOOD);

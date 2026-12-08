@@ -18,6 +18,7 @@ test('absent file equals defaults', () => {
     outDir: join(dir, 'build'),
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
+    browser: { name: 'chromium' },
   });
 });
 
@@ -33,6 +34,7 @@ test('overrides', () => {
     outDir: join(dir, 'out'),
     viewport: { width: 800, height: 600 },
     deviceScaleFactor: 1,
+    browser: { name: 'chromium' },
   });
 });
 
@@ -235,5 +237,74 @@ describe('auth', () => {
     expect(() => loadConfig(dir)).toThrow(/`auth.url` is not a valid URL: https:\/\//);
     write('baseUrl: https://app.test\nauth: {url: /login, check: {url: "http://", text: x}}\n');
     expect(() => loadConfig(dir)).toThrow(/`auth.check.url` is not a valid URL/);
+  });
+});
+
+describe('browser', () => {
+  const exe = (rel = 'bin/browser') => {
+    mkdirSync(join(dir, rel, '..'), { recursive: true });
+    writeFileSync(join(dir, rel), '');
+    return join(dir, rel);
+  };
+
+  test('the default is chromium', () => {
+    write('baseUrl: https://example.test\n');
+    expect(loadConfig(dir).browser).toEqual({ name: 'chromium' });
+  });
+
+  test.each(['chromium', 'firefox', 'webkit', 'chrome', 'chrome-canary', 'msedge', 'msedge-beta'])(
+    'the name %s is accepted directly and in a mapping',
+    (name) => {
+      write(`browser: ${name}\n`);
+      expect(loadConfig(dir).browser).toEqual({ name });
+      write(`browser: {name: ${name}}\n`);
+      expect(loadConfig(dir).browser).toEqual({ name });
+    },
+  );
+
+  test('an executable path resolves against the configuration directory, and the name defaults to chromium', () => {
+    const path = exe();
+    write('browser: {executablePath: bin/browser}\n');
+    expect(loadConfig(dir).browser).toEqual({ name: 'chromium', executablePath: path });
+    write(`browser: {name: firefox, executablePath: ${path}}\n`);
+    expect(loadConfig(dir).browser).toEqual({ name: 'firefox', executablePath: path });
+  });
+
+  test('an unknown name fails and lists the names', () => {
+    write('browser: safari\n');
+    expect(() => loadConfig(dir)).toThrow(
+      /unknown browser `safari` \(browsers: chromium, firefox, webkit, chrome, .*msedge-canary\)/,
+    );
+    write('browser: {name: opera}\n');
+    expect(() => loadConfig(dir)).toThrow(/unknown browser `opera`/);
+  });
+
+  test('an unknown key in the mapping is named', () => {
+    write('browser: {name: firefox, channel: beta}\n');
+    expect(() => loadConfig(dir)).toThrow(/unknown configuration key `browser\.channel`/);
+  });
+
+  test.each(['browser: 3', 'browser: [firefox]', 'browser: {name: 3}', 'browser: {executablePath: ""}'])(
+    'a malformed value fails: %s',
+    (text) => {
+      write(`${text}\n`);
+      expect(() => loadConfig(dir)).toThrow(/browser/);
+    },
+  );
+
+  test('a path that is not an existing file fails and names the path', () => {
+    write('browser: {executablePath: bin/missing}\n');
+    expect(() => loadConfig(dir)).toThrow(/`browser\.executablePath` is not an existing file: bin\/missing/);
+    mkdirSync(join(dir, 'adir'));
+    write('browser: {executablePath: adir}\n');
+    expect(() => loadConfig(dir)).toThrow(/not an existing file: adir/);
+  });
+
+  test.each(['chrome', 'msedge-dev'])('an executable path with %s fails and says which names take one', (name) => {
+    exe();
+    write(`browser: {name: ${name}, executablePath: bin/browser}\n`);
+    expect(() => loadConfig(dir)).toThrow(
+      new RegExp(`cannot be used with \`${name}\`.*use it with chromium, firefox, webkit`),
+    );
   });
 });

@@ -6,10 +6,18 @@ shotdoc needs Node.js 22 or later.
 
 ```sh
 npm ci
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 ```
 
-The tests drive a real browser, so the Chromium install is required.
+The tests drive real browsers, so the install is required. The suite runs in Chromium, and the tests of the `browser` setting also launch Firefox and WebKit. A test of the `chrome` setting runs only where Google Chrome is installed.
+
+To run the whole suite in another browser, name it in `SHOTDOC_TEST_BROWSER` (`firefox` or `webkit`). CI does this for both:
+
+```sh
+SHOTDOC_TEST_BROWSER=firefox npm test
+```
+
+The variable is read only by the tests; shotdoc itself takes its browser from the configuration.
 
 ## Scripts
 

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import MarkdownIt from 'markdown-it';
 import { PNG } from 'pngjs';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { testConfigYaml } from '../helpers/run.js';
 import { type FixtureServer, startFixtureServer } from '../helpers/server.js';
 
 const root = join(import.meta.dirname, '..', '..');
@@ -15,7 +16,7 @@ beforeAll(async () => {
   execFileSync('npx', ['tsc', '-p', 'tsconfig.build.json'], { cwd: root, stdio: 'pipe' });
   server = await startFixtureServer();
   cwd = mkdtempSync(join(tmpdir(), 'shotdoc-example-'));
-  writeFileSync(join(cwd, 'shotdoc.config.yaml'), `baseUrl: ${server.url}\n`);
+  writeFileSync(join(cwd, 'shotdoc.config.yaml'), testConfigYaml(server.url));
   copyFileSync(join(import.meta.dirname, 'example.md'), join(cwd, 'example.md'));
 });
 afterAll(async () => {

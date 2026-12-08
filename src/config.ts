@@ -23,16 +23,45 @@ export interface Auth {
   configName: string;
 }
 
+/** Browsers that Playwright installs and shotdoc can install for you. */
+export const PLAYWRIGHT_BROWSERS = ['chromium', 'firefox', 'webkit'] as const;
+/** Chrome and Edge releases already installed on the machine, which the user manages. */
+export const INSTALLED_BROWSERS = [
+  'chrome',
+  'chrome-beta',
+  'chrome-dev',
+  'chrome-canary',
+  'msedge',
+  'msedge-beta',
+  'msedge-dev',
+  'msedge-canary',
+] as const;
+export const BROWSER_NAMES = [...PLAYWRIGHT_BROWSERS, ...INSTALLED_BROWSERS] as const;
+export type BrowserName = (typeof BROWSER_NAMES)[number];
+
+/** Which browser builds and logins launch. */
+export interface BrowserChoice {
+  name: BrowserName;
+  /** Absolute path of a browser executable to launch instead of the one Playwright installs. */
+  executablePath?: string;
+}
+
+/** True for a Chrome or Edge release: a browser already on the machine, not one Playwright installs. */
+export const isInstalledBrowser = (name: BrowserName): boolean =>
+  (INSTALLED_BROWSERS as readonly string[]).includes(name);
+
 export interface Config {
   baseUrl?: string;
   /** Absolute output directory. */
   outDir: string;
   viewport: { width: number; height: number };
   deviceScaleFactor: number;
+  browser: BrowserChoice;
   auth?: Auth;
 }
 
-const KEYS = ['baseUrl', 'outDir', 'viewport', 'deviceScaleFactor', 'auth'];
+const KEYS = ['baseUrl', 'outDir', 'viewport', 'deviceScaleFactor', 'browser', 'auth'];
+const BROWSER_KEYS = ['name', 'executablePath'];
 const AUTH_KEYS = ['url', 'check', 'state'];
 const CHECK_KEYS = ['url', 'visible', 'text'];
 
@@ -101,6 +130,7 @@ export function loadConfig(file: string | undefined, cwd: string = process.cwd()
     outDir: resolve(base, 'build'),
     viewport: { width: 1280, height: 800 },
     deviceScaleFactor: 2,
+    browser: { name: 'chromium' },
   };
 
   if (obj.baseUrl !== undefined) {
@@ -145,10 +175,51 @@ export function loadConfig(file: string | undefined, cwd: string = process.cwd()
     }
     config.deviceScaleFactor = s;
   }
+  if (obj.browser !== undefined) {
+    config.browser = parseBrowser(obj.browser, base, fail);
+  }
   if (obj.auth !== undefined) {
     config.auth = parseAuth(obj.auth, { base, outDir: config.outDir, configName: name, baseUrl: config.baseUrl }, fail);
   }
   return config;
+}
+
+function parseBrowser(raw: unknown, base: string, fail: (reason: string) => ShotdocError): BrowserChoice {
+  const browserName = (value: unknown): BrowserName => {
+    if (typeof value !== 'string' || !(BROWSER_NAMES as readonly string[]).includes(value)) {
+      const given = typeof value === 'string' ? value : JSON.stringify(value);
+      throw fail(`unknown browser \`${given}\` (browsers: ${BROWSER_NAMES.join(', ')})`);
+    }
+    return value as BrowserName;
+  };
+  if (typeof raw === 'string') {
+    return { name: browserName(raw) };
+  }
+  if (!isMap(raw)) {
+    throw fail('`browser` must be a browser name, or a mapping with `name` and `executablePath`');
+  }
+  for (const key of Object.keys(raw)) {
+    if (!BROWSER_KEYS.includes(key)) {
+      throw fail(`unknown configuration key \`browser.${key}\` (known keys: ${BROWSER_KEYS.join(', ')})`);
+    }
+  }
+  const name = raw.name === undefined ? 'chromium' : browserName(raw.name);
+  if (raw.executablePath === undefined) {
+    return { name };
+  }
+  if (typeof raw.executablePath !== 'string' || !raw.executablePath.trim()) {
+    throw fail('`browser.executablePath` must be a non-empty file path');
+  }
+  if (isInstalledBrowser(name)) {
+    throw fail(
+      `\`browser.executablePath\` cannot be used with \`${name}\`, which already says which executable to run: use it with ${PLAYWRIGHT_BROWSERS.join(', ')}`,
+    );
+  }
+  const executablePath = resolve(base, raw.executablePath);
+  if (!existsSync(executablePath) || !statSync(executablePath).isFile()) {
+    throw fail(`\`browser.executablePath\` is not an existing file: ${raw.executablePath}`);
+  }
+  return { name, executablePath };
 }
 
 function parseAuth(

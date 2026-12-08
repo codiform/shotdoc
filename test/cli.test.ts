@@ -97,8 +97,23 @@ test('a missing browser says where it looked, which Playwright, and how to insta
     expect(r.err).toContain(`looked for ${empty}`);
     expect(r.err).toMatch(/uses Playwright \d+\.\d+\.\d+/);
     expect(r.err).toContain('a browser installed by a different Playwright version does not count');
-    expect(r.err).toContain('shotdoc install');
+    expect(r.err).toMatch(/Install the matching browser with: shotdoc install chromium$/m);
     expect(r.err).not.toContain('npx playwright');
+    expect(existsSync(join(cwd, 'build', 'g.md'))).toBe(false);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test('a missing configured browser gives the install command that names it', async () => {
+  write('g.md', GOOD);
+  write('shotdoc.config.yaml', `baseUrl: ${server.url}\nbrowser: firefox\n`);
+  const empty = mkdtempSync(join(tmpdir(), 'shotdoc-nobrowser-'));
+  try {
+    const r = await run(['build', 'g.md'], { PLAYWRIGHT_BROWSERS_PATH: empty });
+    expect(r.code).toBe(1);
+    expect(r.err).toContain(`looked for ${empty}`);
+    expect(r.err).toMatch(/Install the matching browser with: shotdoc install firefox$/m);
     expect(existsSync(join(cwd, 'build', 'g.md'))).toBe(false);
   } finally {
     rmSync(empty, { recursive: true, force: true });
@@ -251,6 +266,114 @@ describe('shotdoc install', () => {
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
+  });
+
+  describe('follows the configuration', () => {
+    const configure = (browser: string, file = 'shotdoc.config.yaml') => {
+      mkdirSync(join(cwd, file, '..'), { recursive: true });
+      write(file, `browser: ${browser}\n`);
+    };
+
+    test('installs the configured browser, and only that one', async () => {
+      configure('firefox');
+      const r = await run(['install', '--dry-run']);
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/firefox/i);
+      expect(r.out).not.toMatch(/chromium|webkit/i);
+    });
+
+    test.each([
+      ['--config <file>', ['install', '--config', 'docs/shotdoc.config.yaml', '--dry-run']],
+      ['--config=<file>', ['install', '--dry-run', '--config=docs/shotdoc.config.yaml']],
+    ])('%s names the configuration and is not passed to the installer', async (_name, args) => {
+      configure('webkit', 'docs/shotdoc.config.yaml');
+      const r = await run(args);
+      // The installer rejects options it does not know, so exit 0 shows it never saw --config or the path.
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('Install location');
+      expect(r.out).toMatch(/webkit/i);
+      expect(r.out).not.toMatch(/chromium|firefox/i);
+      expect(r.out + r.err).not.toContain('shotdoc.config.yaml');
+    });
+
+    test('a named browser wins over the configuration', async () => {
+      configure('firefox');
+      const r = await run(['install', '--dry-run', 'webkit']);
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/webkit/i);
+      expect(r.out).not.toMatch(/firefox/i);
+    });
+
+    test('a configuration in a parent directory is not used', async () => {
+      configure('firefox');
+      mkdirSync(join(cwd, 'sub'));
+      const r = await run(['install', '--dry-run'], {}, join(cwd, 'sub'));
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('chromium');
+      expect(r.out).not.toMatch(/firefox/i);
+    });
+
+    test('a missing --config file fails naming it and installs nothing', async () => {
+      const r = await run(['install', '--config', 'missing.yaml', '--dry-run']);
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/error: configuration file not found: missing\.yaml/);
+      expect(r.out).not.toContain('Install location');
+    });
+
+    test('an invalid configuration fails before the installer runs', async () => {
+      configure('safari');
+      const r = await run(['install', '--dry-run']);
+      expect(r.code).toBe(1);
+      expect(r.err).toMatch(/unknown browser `safari`/);
+      expect(r.out).not.toContain('Install location');
+    });
+
+    test.each([
+      ['a missing value', ['install', '--config'], /--config needs a file path/],
+      [
+        'an option in place of the value',
+        ['install', '--config', '--dry-run', 'firefox'],
+        /--config needs a file path/,
+      ],
+      ['a repeated option', ['install', '--config', 'a', '--config', 'b'], /more than once/],
+    ])('%s for --config is a usage error', async (_name, args, message) => {
+      const r = await run(args);
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(message);
+    });
+
+    test.each([
+      ['chrome', 'Google Chrome (`chrome`)'],
+      ['msedge-beta', 'Microsoft Edge Beta (`msedge-beta`)'],
+    ])("a configured %s is the user's to manage: nothing is installed", async (name, shown) => {
+      configure(name);
+      const r = await run(['install']);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain(shown);
+      expect(r.out).toContain('not one shotdoc installs');
+      expect(r.out).not.toContain('Install location');
+    });
+
+    test('a configured executable path is named, and nothing is installed', async () => {
+      write('my-browser', '');
+      configure('{executablePath: my-browser}');
+      const r = await run(['install']);
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/the executable at .*my-browser, not one shotdoc installs/);
+      expect(r.out).not.toContain('Install location');
+    });
+
+    test('a browser the user manages can still be installed by naming it', async () => {
+      configure('chrome');
+      const r = await run(['install', '--dry-run', 'firefox']);
+      expect(r.code).toBe(0);
+      expect(r.out).toMatch(/firefox/i);
+    });
+  });
+
+  test('the usage shows --config for install', async () => {
+    const r = await run(['--help']);
+    expect(r.out).toContain('shotdoc install [--config <file>] [<options>] [<browser>...]');
   });
 
   test("exits non-zero when Playwright's installer fails", async () => {

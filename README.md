@@ -4,18 +4,18 @@ Write documentation in Markdown, drive a real browser from fenced `shotdoc` bloc
 
 The source file stays valid Markdown. Without building, a `shotdoc` block just renders as a code block, so the source is still readable.
 
-> **Early release.** shotdoc is usable, but it is not yet stable: it is below 1.0, and a minor version may change or break things. Pin the version you test with.
+> **Early release.** shotdoc is usable, but it is not yet stable: it is below 1.0, and a minor version may change or break things. Pin the version you test with. What changed in each version is in the [changelog](CHANGELOG.md).
 
 ## Install
 
-Requires Node.js 22 or later and the Chromium browser used by Playwright:
+Requires Node.js 22 or later and a browser for Playwright to drive, Chromium unless you [choose another](#browsers):
 
 ```sh
 npm install --save-dev shotdoc
 npx shotdoc install
 ```
 
-`shotdoc install` installs the browser with the Playwright that shotdoc itself uses, so it always matches, wherever you run it from. Its options go to Playwright's installer: `npx shotdoc install --with-deps` also installs the system packages Chromium needs on Linux. Run shotdoc as `npx shotdoc`; the examples below write plain `shotdoc`. To try it without adding it to a project, run `npx shotdoc install` and then `npx shotdoc build guide.md`.
+`shotdoc install` installs the browser with the Playwright that shotdoc itself uses, so it always matches, wherever you run it from. It installs the browser your configuration chooses: the `browser` in the file named with `--config <file>`, otherwise in `shotdoc.config.yaml` in the current directory. With no configuration, or one that sets no `browser`, that is Chromium. Naming a browser installs that one instead: `npx shotdoc install firefox`. Its other options go to Playwright's installer: `npx shotdoc install --with-deps` also installs the system packages the browser needs on Linux. Run shotdoc as `npx shotdoc`; the examples below write plain `shotdoc`. To try it without adding it to a project, run `npx shotdoc install` and then `npx shotdoc build guide.md`.
 
 npm is the tested way to install shotdoc. Other package managers and runtimes should work but are untested: if one gives you trouble, please report it as an issue.
 
@@ -65,6 +65,7 @@ baseUrl: https://demo.example.test   # context root for `goto` paths (see below)
 outDir: build                        # default: build
 viewport: { width: 1280, height: 800 }   # defaults
 deviceScaleFactor: 2                 # default
+browser: chromium                    # default (see Browsers)
 auth:                                # optional: an app behind a login (see below)
   url: /login
   check: { url: /dashboard, visible: { role: heading, name: Dashboard } }
@@ -73,7 +74,31 @@ auth:                                # optional: an app behind a login (see belo
 
 `auth` describes a login you do by hand with `shotdoc login`; see [Documenting an app behind a login](#documenting-an-app-behind-a-login). `url` is where the login starts. `check` is required: one `visible` target or `text` that appears only when you are logged in, on the page `check.url` (default: `url`). `state` is where the saved session goes, resolved against the config file's directory (default `.shotdoc/auth.json`).
 
+`browser` chooses what builds and logins run in; see [Browsers](#browsers).
+
 Rendering always uses locale `en-US` and timezone `UTC`.
+
+### Browsers
+
+shotdoc drives Chromium unless the configuration says otherwise. `browser` takes one of three kinds of choice:
+
+- **A browser Playwright installs:** `chromium` (the default), `firefox` or `webkit`. Install it with `shotdoc install`, which follows the configuration, or by name: `shotdoc install firefox`.
+- **A browser already on the machine:** `chrome` or `msedge`, or a pre-release of either: `chrome-beta`, `chrome-dev`, `chrome-canary`, `msedge-beta`, `msedge-dev`, `msedge-canary`. Nothing is downloaded, and `shotdoc install` leaves these alone: you install and update them yourself.
+- **A browser executable, by path:** `executablePath`, with `name` saying which kind of browser it is (`chromium`, `firefox` or `webkit`; default `chromium`). A relative path is resolved against the config file's directory, and the file must exist.
+
+```yaml
+browser: firefox
+```
+
+```yaml
+browser:
+  name: chromium
+  executablePath: /opt/chromium/chrome
+```
+
+`shotdoc login` uses the same browser as the build.
+
+Browsers draw the same page differently: fonts, form controls and the edges of shapes are not the same from one to the next. Choose one browser for a project and keep to it, or every image changes when you switch. Chrome and Edge also update themselves, so with `chrome` or `msedge` the images can change when the browser does. Playwright's own browsers change only when shotdoc's Playwright version does.
 
 ### Base URL and `goto`
 
