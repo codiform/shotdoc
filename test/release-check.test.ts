@@ -61,15 +61,20 @@ const commit = (repo: string, file = 'more.txt') => {
 };
 
 // The check itself runs git with this process's environment, so the same variables are taken out of it for
-// the length of this file: under a git hook, GIT_DIR would point the check at the real checkout.
+// the length of this file: under a git hook, GIT_DIR would point the check at the real checkout. The
+// developer's configuration is switched off the same way, since it could refuse the file-based origin.
 const inherited: Record<string, string | undefined> = {};
 beforeAll(() => {
   for (const k of Object.keys(process.env).filter((k) => k.startsWith('GIT_'))) {
     inherited[k] = process.env[k];
     delete process.env[k];
   }
+  process.env.GIT_CONFIG_GLOBAL = gitEnv.GIT_CONFIG_GLOBAL;
+  process.env.GIT_CONFIG_NOSYSTEM = gitEnv.GIT_CONFIG_NOSYSTEM;
 });
 afterAll(() => {
+  delete process.env.GIT_CONFIG_GLOBAL;
+  delete process.env.GIT_CONFIG_NOSYSTEM;
   Object.assign(process.env, inherited);
 });
 
