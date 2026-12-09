@@ -1,6 +1,6 @@
 {
   "name": "shotdoc",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Build documentation from Markdown with browser-driving blocks and screenshots",
   "keywords": [
     "documentation",
