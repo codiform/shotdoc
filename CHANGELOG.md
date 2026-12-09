@@ -4,6 +4,10 @@ All notable changes to shotdoc are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+Browser selection and installation improvements.
+
 ### Added
 
 - A `browser` setting in `shotdoc.config.yaml` chooses the browser for builds and logins: `chromium` (still the default), `firefox` or `webkit`; an installed `chrome` or `msedge`, or one of their beta, dev and canary releases; or any browser executable with `executablePath`. ([#31](https://github.com/codiform/shotdoc/issues/31))
@@ -49,7 +53,8 @@ The first release on npm.
 - `shotdoc.config.yaml` with `baseUrl`, `outDir`, `viewport` and `deviceScaleFactor`, found from the source file's directory upward or named with `--config`.
 - `shotdoc login` saves a login done by hand, for documenting an app behind a login. A build checks the saved login first and exits with status 3 when it is missing or no longer valid.
 
-[Unreleased]: https://github.com/codiform/shotdoc/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/codiform/shotdoc/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/codiform/shotdoc/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/codiform/shotdoc/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/codiform/shotdoc/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/codiform/shotdoc/releases/tag/v0.1.0
