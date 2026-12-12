@@ -21,6 +21,7 @@ export function parseDocument(source: string, file: string, opts: { baseUrl?: st
       blockLine: r.line,
       baseUrl: opts.baseUrl,
       defaults: front.defaults,
+      names: front.names,
     });
     errors.push(...stepErrors);
 

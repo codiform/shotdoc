@@ -7,11 +7,16 @@ import { parseDocument } from '../src/parse/document.js';
 import { FENCE } from './helpers/fence.js';
 
 const readme = readFileSync(join(import.meta.dirname, '..', 'README.md'), 'utf8');
+/** Whole-document examples, front matter and all, fenced with four backticks. */
+const DOCUMENT_EXAMPLE = /^````markdown\n([\s\S]*?)^````$/gm;
+const documents = [...readme.matchAll(DOCUMENT_EXAMPLE)].map((m) => m[1]!);
+const withoutDocuments = readme.replace(DOCUMENT_EXAMPLE, '');
 
 test('every shotdoc example in the README is valid', () => {
   // Each example validates on its own, and all of them together as one document would
   // collide on names, so check individually.
-  const blocks = [...readme.matchAll(/^```shotdoc\n([\s\S]*?)^```$/gm)].map((m) => m[1]!);
+  // Blocks inside a whole-document example (a ````markdown fence) need its front matter: they are checked below.
+  const blocks = [...withoutDocuments.matchAll(/^```shotdoc\n([\s\S]*?)^```$/gm)].map((m) => m[1]!);
   expect(blocks.length).toBeGreaterThanOrEqual(4);
   for (const body of blocks) {
     expect(() =>
@@ -129,4 +134,20 @@ test('the Browsers section names every browser, and its configuration examples l
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('every whole-document example in the README is valid, front matter included', () => {
+  expect(documents.length).toBeGreaterThanOrEqual(2);
+  for (const doc of documents) {
+    expect(doc.startsWith('---\n')).toBe(true);
+    expect(() => parseDocument(doc, 'README.md', { baseUrl: 'http://example.test' })).not.toThrow();
+  }
+});
+
+test('the README documents named targets and within', () => {
+  for (const word of ['`shotdoc.targets`', '{named: ', '`within`', '{selector: ', '#### Named targets']) {
+    expect(readme).toContain(word);
+  }
+  expect(readme).toContain('YAML anchors');
+  expect(readme).toContain('data-testid');
 });

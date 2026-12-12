@@ -1,8 +1,15 @@
-export type Target =
+/**
+ * An element on the page. Any kind may have `within`: the element is then looked for only inside the
+ * elements `within` matches. A `named` target keeps its name, for messages, next to the target the
+ * name stands for, which was resolved when the document was validated.
+ */
+export type Target = (
   | { kind: 'css'; selector: string }
   | { kind: 'role'; role: string; name?: string }
   | { kind: 'text'; text: string }
-  | { kind: 'label'; label: string };
+  | { kind: 'label'; label: string }
+  | { kind: 'named'; name: string; target: Target }
+) & { within?: Target };
 
 export type WaitCondition =
   | { kind: 'visible'; target: Target }
@@ -83,7 +90,16 @@ export interface Block {
   steps: Step[];
 }
 
-export function describeTarget(t: Target): string {
+/**
+ * Describes a target for messages. A name is expanded to what it stands for only at the top level:
+ * names inside that expansion, and in `within`, are shown by name.
+ */
+export function describeTarget(t: Target, expand = true): string {
+  const own = describeKind(t, expand);
+  return t.within ? `${own} within ${describeTarget(t.within, false)}` : own;
+}
+
+function describeKind(t: Target, expand: boolean): string {
   switch (t.kind) {
     case 'css':
       return `css=${t.selector}`;
@@ -93,5 +109,7 @@ export function describeTarget(t: Target): string {
       return `text="${t.text}"`;
     case 'label':
       return `label="${t.label}"`;
+    case 'named':
+      return expand ? `${t.name} (${describeTarget(t.target, false)})` : t.name;
   }
 }

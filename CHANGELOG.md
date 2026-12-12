@@ -4,6 +4,13 @@ All notable changes to shotdoc are recorded here. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Added
+
+- Named targets: define a target once in the front matter under `shotdoc.targets` and use it in every block with `{named: ...}`, including in a screenshot's `target`, `include`, `hide`, `mask` and `annotate`, and in `shotdoc.defaults`. Definitions may use other names. An unknown name, a cycle among names, or a bare string that is the same as a name fails validation before a browser starts. ([#33](https://github.com/codiform/shotdoc/issues/33))
+- `within` on any target mapping looks for the element only inside the elements another target matches, such as `{label: Amount, within: "form.payment"}`. The `within` target may match several elements as long as the result is one. ([#12](https://github.com/codiform/shotdoc/issues/12), in part)
+- `{selector: ...}` is a selector written as a mapping, so it can take `within`.
+- The login check's `visible` target can use `within`. It cannot use named targets, which belong to a document.
+
 ## [0.2.0] - 2026-12-08
 
 Browser selection and installation improvements.

@@ -187,3 +187,22 @@ describe('blank captures under a default mask', () => {
     expect(m).toMatch(/A mask may be covering everything in the image/);
   });
 });
+
+describe('scoped defaults', () => {
+  test('a default whose scope matches nothing is skipped quietly, as other defaults are', async () => {
+    const source = `---\nshotdoc:\n  defaults:\n    hide: [{selector: .date, within: "#nowhere"}]\n---\n\n${md(
+      '- goto: /scoping.html\n- screenshot: {name: s}',
+    )}`;
+    const { s } = await shootDocument(server.url, source, { deviceScaleFactor: 1 });
+    expect(px(s, [450, 35])).toEqual([200, 0, 200]); // the date outside any scope is still shown
+  });
+
+  test('a default may use a name and a scope', async () => {
+    const source = `---\nshotdoc:\n  targets:\n    orders: "#orders"\n  defaults:\n    mask: [{selector: .date, within: {named: orders}}]\n---\n\n${md(
+      '- goto: /scoping.html\n- screenshot: {name: s}',
+    )}`;
+    const { s } = await shootDocument(server.url, source, { deviceScaleFactor: 1 });
+    expect(px(s, [70, 35])).toEqual(MASK);
+    expect(px(s, [450, 35])).toEqual([200, 0, 200]);
+  });
+});

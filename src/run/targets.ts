@@ -3,16 +3,26 @@ import { ShotdocError } from '../errors.js';
 import { describeTarget, type Target } from '../parse/types.js';
 import { TIMEOUT_MS } from './session.js';
 
-export function locate(page: Page, t: Target): Locator {
+/**
+ * Builds the locator for a target, from the page or from an outer locator. The element is looked for
+ * inside the elements `within` matches, or in the whole root when there is no `within`. A named
+ * target is located as the target it stands for, inside the named target's own `within` when it has
+ * one. A locator is a query that runs again at every action, so nothing found here is kept between
+ * uses.
+ */
+export function locate(outer: Page | Locator, t: Target): Locator {
+  const root = t.within ? locate(outer, t.within) : outer;
   switch (t.kind) {
     case 'css':
-      return page.locator(t.selector);
+      return root.locator(t.selector);
     case 'role':
-      return page.getByRole(t.role as Parameters<Page['getByRole']>[0], t.name !== undefined ? { name: t.name } : {});
+      return root.getByRole(t.role as Parameters<Page['getByRole']>[0], t.name !== undefined ? { name: t.name } : {});
     case 'text':
-      return page.getByText(t.text);
+      return root.getByText(t.text);
     case 'label':
-      return page.getByLabel(t.label);
+      return root.getByLabel(t.label);
+    case 'named':
+      return locate(root, t.target);
   }
 }
 

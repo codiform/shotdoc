@@ -1,6 +1,7 @@
 import { parse } from 'yaml';
 import { type ErrorLocation, ShotdocError } from '../errors.js';
 import { isAbsoluteUrl } from '../url.js';
+import type { Names } from './names.js';
 import {
   ANNOTATION_KINDS,
   type Annotation,
@@ -23,6 +24,8 @@ export interface StepContext {
   baseUrl?: string;
   /** The document's front-matter defaults, given to every screenshot that has not opted out. */
   defaults?: Defaults;
+  /** The document's named targets, from its front matter's `shotdoc.targets`. */
+  names: Names;
 }
 
 const SCREENSHOT_KEYS = [
@@ -38,7 +41,9 @@ const SCREENSHOT_KEYS = [
   'padding',
   'alt',
 ];
-const NAME_RE = /^[A-Za-z0-9_-]+$/;
+/** The rule for every name an author gives: screenshots and named targets. */
+export const NAME_RE = /^[A-Za-z0-9_-]+$/;
+export const NAME_RULE = 'use only letters, digits, hyphens, and underscores';
 export const isMap = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -66,8 +71,8 @@ export function asList(v: unknown, what: string, noun: string): unknown[] {
 }
 
 /** Parses a list of targets, naming a bad item as `key[n]`. */
-export const parseTargets = (list: unknown[], key: string): Target[] =>
-  list.map((t, i) => parseTarget(t, `${key}[${i + 1}]`));
+export const parseTargets = (list: unknown[], key: string, names: Names): Target[] =>
+  list.map((t, i) => parseTarget(t, `${key}[${i + 1}]`, names));
 
 export function nonEmptyString(v: unknown, what: string): string {
   if (typeof v !== 'string' || !v.trim()) {
@@ -90,29 +95,42 @@ function nonNegativeNumber(v: unknown, what: string): number {
   return v as number;
 }
 
-/** Parses a target; throws StepError (message only) when invalid. */
-export function parseTarget(v: unknown, what = 'target'): Target {
+const TARGET_KINDS = ['selector', 'role', 'text', 'label', 'named'] as const;
+/** "a, b, or c". */
+const orList = (items: readonly string[]) => `${items.slice(0, -1).join(', ')}, or ${items.at(-1)}`;
+
+/**
+ * Parses a target; throws StepError (message only) when invalid. `names` are the named targets a
+ * `{named: ...}` may refer to; a bare string equal to one of them is refused, since a bare string is
+ * always a selector and the author most likely meant the name.
+ */
+export function parseTarget(v: unknown, what: string, names: Names): Target {
   if (typeof v === 'string') {
     if (!v.trim()) {
       bad(`${what} must not be empty`);
+    }
+    if (names.has(v)) {
+      bad(
+        `${what} \`${v}\` is a bare string, which is always a selector, but \`${v}\` is also a named target: write \`{named: ${v}}\` to use the name or \`{selector: ${v}}\` to use it as a selector`,
+      );
     }
     return { kind: 'css', selector: v };
   }
 
   if (!isMap(v)) {
-    return bad(`${what} must be a selector string or a mapping with role, text, or label`);
+    return bad(`${what} must be a selector string or a mapping with ${orList(TARGET_KINDS)}`);
   }
 
   const keys = Object.keys(v);
-  const primary = keys.filter((k) => k === 'role' || k === 'text' || k === 'label');
+  const primary = keys.filter((k) => (TARGET_KINDS as readonly string[]).includes(k));
 
   if (primary.length !== 1) {
-    return bad(`${what} mapping needs exactly one of \`role\`, \`text\`, or \`label\``);
+    return bad(`${what} mapping needs exactly one of ${orList(TARGET_KINDS.map((k) => `\`${k}\``))}`);
   }
 
   const key = primary[0];
   for (const k of keys) {
-    if (k !== key && !(key === 'role' && k === 'name')) {
+    if (k !== key && k !== 'within' && !(key === 'role' && k === 'name')) {
       bad(`${what} has unexpected key \`${k}\``);
     }
   }
@@ -124,17 +142,43 @@ export function parseTarget(v: unknown, what = 'target'): Target {
     return x as string;
   };
 
-  if (key === 'role') {
-    return v.name === undefined
-      ? { kind: 'role', role: str(v.role, 'role') }
-      : { kind: 'role', role: str(v.role, 'role'), name: str(v.name, 'name') };
-  }
+  const within = v.within === undefined ? undefined : parseTarget(v.within, `${what} \`within\``, names);
+  const body = ((): Target => {
+    switch (key) {
+      case 'selector':
+        return { kind: 'css', selector: str(v.selector, 'selector') };
+      case 'role':
+        return v.name === undefined
+          ? { kind: 'role', role: str(v.role, 'role') }
+          : { kind: 'role', role: str(v.role, 'role'), name: str(v.name, 'name') };
+      case 'text':
+        return { kind: 'text', text: str(v.text, 'text') };
+      case 'label':
+        return { kind: 'label', label: str(v.label, 'label') };
+      default:
+        return parseNamed(str(v.named, 'named'), what, names);
+    }
+  })();
+  return within ? { ...body, within } : body;
+}
 
-  if (key === 'text') {
-    return { kind: 'text', text: str(v.text, 'text') };
+function parseNamed(name: string, what: string, names: Names): Target {
+  const resolution = names.resolve(name);
+  if (!resolution) {
+    const defined = names.list();
+    return bad(
+      `${what} refers to \`${name}\`, which is not a named target ${
+        defined.length ? `(defined: ${defined.join(', ')})` : '(no named targets are defined in `shotdoc.targets`)'
+      }`,
+    );
   }
-
-  return { kind: 'label', label: str(v.label, 'label') };
+  if ('unavailable' in resolution) {
+    return bad(`${what} uses \`named: ${name}\`, but ${resolution.unavailable}`);
+  }
+  if ('invalid' in resolution) {
+    return bad(`${what} refers to the named target \`${name}\`, ${resolution.invalid}`);
+  }
+  return { kind: 'named', name, target: resolution.target };
 }
 
 /** Modifiers joined by `+`, then a final key that is a single character or a name. */
@@ -158,7 +202,7 @@ function parseKey(v: unknown): string {
   return v;
 }
 
-function parsePress(v: unknown): { key: string; target?: Target } {
+function parsePress(v: unknown, names: Names): { key: string; target?: Target } {
   if (!isMap(v)) {
     return { key: parseKey(v) };
   }
@@ -167,10 +211,10 @@ function parsePress(v: unknown): { key: string; target?: Target } {
     bad('press requires a `key`');
   }
   const key = parseKey(v.key);
-  return v.target === undefined ? { key } : { key, target: parseTarget(v.target) };
+  return v.target === undefined ? { key } : { key, target: parseTarget(v.target, 'target', names) };
 }
 
-function parseWait(v: unknown): WaitCondition {
+function parseWait(v: unknown, names: Names): WaitCondition {
   if (typeof v === 'number') {
     if (!Number.isFinite(v) || v < 0) {
       bad('wait milliseconds must be a non-negative number');
@@ -189,7 +233,7 @@ function parseWait(v: unknown): WaitCondition {
   switch (key) {
     case 'visible':
     case 'hidden':
-      return { kind: key, target: parseTarget(val, `\`${key}\` target`) };
+      return { kind: key, target: parseTarget(val, `\`${key}\` target`, names) };
     case 'text':
       if (typeof val !== 'string' || !val) {
         bad('wait `text` must be a non-empty string');
@@ -210,7 +254,7 @@ function parseWait(v: unknown): WaitCondition {
  * mapping with `target` and options (a target mapping never has a `target` key, so that is
  * unambiguous).
  */
-function parseAnnotation(v: unknown, i: number): Annotation {
+function parseAnnotation(v: unknown, i: number, names: Names): Annotation {
   const at = `annotate[${i}]`;
   const kinds = ANNOTATION_KINDS.join(', ');
   if (!isMap(v)) {
@@ -228,11 +272,11 @@ function parseAnnotation(v: unknown, i: number): Annotation {
   const value = v[kind];
 
   if (!isMap(value) || value.target === undefined) {
-    return { kind: kind as AnnotationKind, target: parseTarget(value, `${what} target`) };
+    return { kind: kind as AnnotationKind, target: parseTarget(value, `${what} target`, names) };
   }
 
   rejectUnknownKeys(value, kind === 'arrow' ? ['target', 'color', 'from'] : ['target', 'color'], what);
-  const out: Annotation = { kind: kind as AnnotationKind, target: parseTarget(value.target, `${what} target`) };
+  const out: Annotation = { kind: kind as AnnotationKind, target: parseTarget(value.target, `${what} target`, names) };
   if (value.color !== undefined) {
     out.color = nonEmptyString(value.color, `${what} \`color\``);
   }
@@ -282,7 +326,7 @@ function parseScreenshotName(v: Record<string, unknown>): string {
     bad('screenshot requires a `name`');
   }
   if (typeof v.name !== 'string' || !NAME_RE.test(v.name)) {
-    bad(`screenshot name ${JSON.stringify(v.name)} is invalid: use only letters, digits, hyphens, and underscores`);
+    bad(`screenshot name ${JSON.stringify(v.name)} is invalid: ${NAME_RULE}`);
   }
   return v.name as string;
 }
@@ -301,8 +345,9 @@ function parseScreenshot(v: unknown, ctx: StepContext): ScreenshotFields {
     annotate: [],
     defaults: ctx.defaults ?? NO_DEFAULTS,
   };
+  const { names } = ctx;
   if (v.target !== undefined) {
-    out.target = parseTarget(v.target);
+    out.target = parseTarget(v.target, 'target', names);
   }
 
   if (v.include !== undefined) {
@@ -310,7 +355,7 @@ function parseScreenshot(v: unknown, ctx: StepContext): ScreenshotFields {
     if (out.target === undefined) {
       bad('screenshot `include` requires a `target`');
     }
-    out.include = parseTargets(list, 'include');
+    out.include = parseTargets(list, 'include', names);
   }
   if (v.trim !== undefined) {
     if (out.target === undefined) {
@@ -320,7 +365,7 @@ function parseScreenshot(v: unknown, ctx: StepContext): ScreenshotFields {
   }
   for (const key of ['hide', 'mask'] as const) {
     if (v[key] !== undefined) {
-      out[key] = parseTargets(asList(v[key], `screenshot \`${key}\``, 'targets'), key);
+      out[key] = parseTargets(asList(v[key], `screenshot \`${key}\``, 'targets'), key, names);
     }
   }
   if (v.maskColor !== undefined) {
@@ -331,7 +376,7 @@ function parseScreenshot(v: unknown, ctx: StepContext): ScreenshotFields {
     if (out.target === undefined) {
       bad('screenshot `annotate` requires a `target`');
     }
-    out.annotate = list.map((a, i) => parseAnnotation(a, i + 1));
+    out.annotate = list.map((a, i) => parseAnnotation(a, i + 1, names));
   }
   if (v.defaults !== undefined) {
     if (typeof v.defaults !== 'boolean') {
@@ -367,7 +412,7 @@ function parseGoto(v: unknown, n: number, ctx: StepContext): Step {
 /** `click`, `dblclick` and `hover` all take just a target. */
 const parseTargetStep =
   (kind: 'click' | 'dblclick' | 'hover'): StepParser =>
-  (v, n) => ({ n, kind, target: parseTarget(v) });
+  (v, n, ctx) => ({ n, kind, target: parseTarget(v, 'target', ctx.names) });
 
 function parseUnhover(v: unknown, n: number): Step {
   if (v !== null && v !== undefined) {
@@ -376,7 +421,7 @@ function parseUnhover(v: unknown, n: number): Step {
   return { n, kind: 'unhover' };
 }
 
-function parseFill(v: unknown, n: number): Step {
+function parseFill(v: unknown, n: number, ctx: StepContext): Step {
   if (!isMap(v)) {
     return bad('fill needs a mapping with `target` and `value`');
   }
@@ -390,7 +435,7 @@ function parseFill(v: unknown, n: number): Step {
   if (typeof v.value !== 'string' && typeof v.value !== 'number') {
     bad('fill `value` must be text');
   }
-  return { n, kind: 'fill', target: parseTarget(v.target), value: String(v.value) };
+  return { n, kind: 'fill', target: parseTarget(v.target, 'target', ctx.names), value: String(v.value) };
 }
 
 /** One parser per step name, in the order the names are listed to authors. */
@@ -401,8 +446,8 @@ const PARSERS: Record<string, StepParser> = {
   hover: parseTargetStep('hover'),
   unhover: parseUnhover,
   fill: parseFill,
-  press: (v, n) => ({ n, kind: 'press', ...parsePress(v) }),
-  wait: (v, n) => ({ n, kind: 'wait', condition: parseWait(v) }),
+  press: (v, n, ctx) => ({ n, kind: 'press', ...parsePress(v, ctx.names) }),
+  wait: (v, n, ctx) => ({ n, kind: 'wait', condition: parseWait(v, ctx.names) }),
   screenshot: (v, n, ctx) => ({ n, kind: 'screenshot', ...parseScreenshot(v, ctx) }),
 };
 const STEP_NAMES = Object.keys(PARSERS);

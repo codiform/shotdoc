@@ -198,6 +198,31 @@ describe('auth', () => {
     expect(() => loadConfig(dir)).toThrow(/`auth.check` has unknown key `hidden`/);
   });
 
+  test('the check target may be scoped with within and use selector', () => {
+    write(
+      'baseUrl: https://app.test\nauth: {url: /login, check: {visible: {role: heading, name: Secure Area, within: "#content"}}}\n',
+    );
+    expect(loadConfig(dir).auth?.check.condition).toEqual({
+      kind: 'visible',
+      target: { kind: 'role', role: 'heading', name: 'Secure Area', within: { kind: 'css', selector: '#content' } },
+    });
+    write(
+      'baseUrl: https://app.test\nauth: {url: /login, check: {visible: {selector: h1, within: {selector: main}}}}\n',
+    );
+    expect(() => loadConfig(dir)).not.toThrow();
+  });
+
+  test('the check target may not use a named target, at any depth', () => {
+    const refused =
+      /`auth\.check\.visible`.*uses `named: welcome`, but named targets cannot be used in the configuration file/;
+    write('baseUrl: https://app.test\nauth: {url: /login, check: {visible: {named: welcome}}}\n');
+    expect(() => loadConfig(dir)).toThrow(refused);
+    write(
+      'baseUrl: https://app.test\nauth: {url: /login, check: {visible: {role: heading, within: {named: welcome}}}}\n',
+    );
+    expect(() => loadConfig(dir)).toThrow(refused);
+  });
+
   test('a malformed target or value fails', () => {
     write('baseUrl: https://app.test\nauth: {url: /login, check: {visible: {role: heading, colour: red}}}\n');
     expect(() => loadConfig(dir)).toThrow(/auth\.check\.visible/);

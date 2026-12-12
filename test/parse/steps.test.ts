@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'vitest';
+import { NameTable, NO_NAMES, type Resolution } from '../../src/parse/names.js';
 import type { StepContext } from '../../src/parse/steps.js';
 import { parseSteps } from '../../src/parse/steps.js';
+import type { Step, Target } from '../../src/parse/types.js';
 
-const ctx: StepContext = { file: 'a.md', blockLine: 10, baseUrl: 'https://example.test' };
+const ctx: StepContext = { file: 'a.md', blockLine: 10, baseUrl: 'https://example.test', names: NO_NAMES };
 const run = (body: string, c = ctx) => parseSteps(body, c);
 const msgs = (body: string, c = ctx) => run(body, c).errors.map((e) => e.message);
 
@@ -61,17 +63,17 @@ describe('targets', () => {
 describe('target error wording', () => {
   test('a target that is neither a string nor a mapping says "selector string"', () => {
     const m = msgs('- click: 42\n');
-    expect(m[0]).toMatch(/must be a selector string or a mapping with role, text, or label/);
+    expect(m[0]).toMatch(/must be a selector string or a mapping with selector, role, text, label, or named/);
     expect(m[0]).not.toMatch(/CSS/);
   });
 });
 
 describe('goto', () => {
   test('relative URL needs a base URL', () => {
-    expect(msgs('- goto: /login\n', { file: 'a.md', blockLine: 1 })[0]).toMatch(/base URL/);
+    expect(msgs('- goto: /login\n', { file: 'a.md', blockLine: 1, names: NO_NAMES })[0]).toMatch(/base URL/);
   });
   test('absolute URL needs none', () => {
-    expect(msgs('- goto: https://x.test/a\n', { file: 'a.md', blockLine: 1 })).toEqual([]);
+    expect(msgs('- goto: https://x.test/a\n', { file: 'a.md', blockLine: 1, names: NO_NAMES })).toEqual([]);
   });
   test('needs a string', () => {
     expect(msgs('- goto: 5\n')).toHaveLength(1);
@@ -461,5 +463,132 @@ describe('screenshot defaults', () => {
         /^a\.md:10 \(step 2\): screenshot `defaults` must be true or false/,
       );
     }
+  });
+});
+
+describe('named and scoped targets', () => {
+  const settings: Target = { kind: 'css', selector: 'div.app > section' };
+  const avatar: Target = { kind: 'css', selector: 'img.avatar' };
+  const names = NameTable.of(
+    new Map<string, Resolution>([
+      ['settings', { target: settings }],
+      ['avatar', { target: avatar }],
+      ['form', { target: { kind: 'css', selector: 'form.main' } }],
+      ['broken', { invalid: 'whose definition is invalid' }],
+      ['save', { invalid: 'which uses `settings2`, whose definition is invalid' }],
+    ]),
+  );
+  const nctx: StepContext = { ...ctx, names };
+  const click = (t: string) => run(`- click: ${t}\n`, nctx);
+  const clickErrors = (t: string) => msgs(`- click: ${t}\n`, nctx);
+
+  test('`selector` behaves exactly as a bare selector string', () => {
+    expect(click('{selector: "#save"}').steps[0]).toEqual(click('"#save"').steps[0]);
+  });
+
+  test('`named` refers to a defined name and keeps it next to what it stands for', () => {
+    const { steps, errors } = click('{named: settings}');
+    expect(errors).toEqual([]);
+    expect(steps[0]).toMatchObject({ target: { kind: 'named', name: 'settings', target: settings } });
+  });
+
+  test('an unknown name names the step and the name, and lists the defined ones', () => {
+    expect(clickErrors('{named: setings}')[0]).toMatch(
+      /^a\.md:10 \(step 1\): target refers to `setings`, which is not a named target \(defined: settings, avatar, form, broken, save\)/,
+    );
+    expect(msgs('- click: {named: x}\n')[0]).toMatch(/no named targets are defined in `shotdoc.targets`/);
+  });
+
+  test('a name whose definition is invalid is not called unknown', () => {
+    expect(clickErrors('{named: broken}')[0]).toMatch(
+      /refers to the named target `broken`, whose definition is invalid/,
+    );
+  });
+
+  test.each([['{named: row, selector: ":has-text(\'X\')"}'], ['{selector: li, text: x}'], ['{within: "#a"}']])(
+    '%s needs exactly one kind, and the message lists all five',
+    (t) => {
+      expect(clickErrors(t)[0]).toMatch(/needs exactly one of `selector`, `role`, `text`, `label`, or `named`/);
+    },
+  );
+
+  test('within takes a target in every form, and nests', () => {
+    const { steps, errors } = click('{label: Amount, within: {role: region, name: Pay, within: {named: settings}}}');
+    expect(errors).toEqual([]);
+    expect(steps[0]).toMatchObject({
+      target: {
+        kind: 'label',
+        label: 'Amount',
+        within: { kind: 'role', role: 'region', within: { kind: 'named', name: 'settings' } },
+      },
+    });
+    expect(click('{label: Amount, within: "form.payment"}').steps[0]).toMatchObject({
+      target: { within: { kind: 'css', selector: 'form.payment' } },
+    });
+    expect(click('{named: avatar, within: {selector: header}}').steps[0]).toMatchObject({
+      target: { kind: 'named', name: 'avatar', within: { kind: 'css', selector: 'header' } },
+    });
+  });
+
+  test('a target without within has no within key', () => {
+    expect(click('{role: button}').steps[0]).toEqual({ n: 1, kind: 'click', target: { kind: 'role', role: 'button' } });
+  });
+
+  test('an invalid within names `within`', () => {
+    expect(clickErrors('{role: button, within: {colour: red}}')[0]).toMatch(
+      /target `within` mapping needs exactly one/,
+    );
+    expect(clickErrors('{role: button, within: 42}')[0]).toMatch(/target `within` must be a selector string/);
+  });
+
+  test('a bare string equal to a name fails and suggests both explicit forms, inside within too', () => {
+    const suggestion =
+      /`settings` is a bare string, which is always a selector, but `settings` is also a named target: write `\{named: settings\}` to use the name or `\{selector: settings\}` to use it as a selector/;
+    expect(clickErrors('settings')[0]).toMatch(suggestion);
+    expect(clickErrors('{role: button, within: settings}')[0]).toMatch(suggestion);
+  });
+
+  test('an explicit selector of the same text is the selector', () => {
+    expect(click('{selector: form}').steps[0]).toMatchObject({ target: { kind: 'css', selector: 'form' } });
+  });
+
+  test('a name is accepted by every step and screenshot option that takes a target', () => {
+    const { steps, errors } = run(
+      `- click: {named: settings}
+- dblclick: {named: settings}
+- hover: {named: settings}
+- fill: {target: {named: settings}, value: x}
+- press: {key: Enter, target: {named: settings}}
+- wait: {visible: {named: settings}}
+- wait: {hidden: {named: avatar}}
+- screenshot:
+    name: s
+    target: {named: settings}
+    include: [{named: avatar}]
+    hide: [{named: avatar}]
+    mask: [{named: avatar}]
+    annotate: [{highlight: {named: avatar}}, {arrow: {target: {named: avatar}, from: left}}]
+`,
+      nctx,
+    );
+    expect(errors).toEqual([]);
+    const s = steps.at(-1) as Extract<Step, { kind: 'screenshot' }>;
+    for (const t of [s.target, s.include[0], s.hide[0], s.mask[0], s.annotate[0]?.target, s.annotate[1]?.target]) {
+      expect(t).toMatchObject({ kind: 'named' });
+    }
+  });
+
+  test('an unknown name in any of them is reported with its step number', () => {
+    const m = msgs(
+      `- goto: /
+- fill: {target: {named: nope}, value: x}
+- press: {key: Enter, target: {named: nope}}
+- wait: {visible: {named: nope}}
+- screenshot: {name: s, target: body, mask: [{named: nope}]}
+`,
+      nctx,
+    );
+    expect(m.map((x) => /\(step (\d)\)/.exec(x)?.[1])).toEqual(['2', '3', '4', '5']);
+    expect(m.every((x) => x.includes('`nope`'))).toBe(true);
   });
 });
