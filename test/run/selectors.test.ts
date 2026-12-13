@@ -28,6 +28,12 @@ describe('Playwright selector syntax in selector strings', () => {
     ]);
   });
 
+  test('within picks the same row as :has-text() with >> role=', async () => {
+    expect(await completedAfter(`- click: {role: checkbox, within: "li:has-text('Take screenshots')"}`)).toEqual([
+      'Take screenshots',
+    ]);
+  });
+
   test(':nth-child() picks one row', async () => {
     expect(await completedAfter('- click: "ul > li:nth-child(3) input.toggle"')).toEqual(['Ship it']);
   });

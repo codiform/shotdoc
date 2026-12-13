@@ -150,10 +150,14 @@ A target is exactly one element. It matches one element or the step fails, and t
 - fill: {target: {label: Email}, value: ada@example.test}
 ```
 
-- a string is a selector in Playwright's selector syntax: CSS, plus extensions such as `:has-text()`, `:nth-child()`, `>>` chaining, and `role=` (see below)
+- a string is a selector in Playwright's selector syntax: CSS, plus extensions such as `:has-text()`, `:nth-child()`, `>>` chaining, and `role=` (see below). A bare string is always a selector, never a [name](#named-targets)
+- `{selector: ...}` is the same as a bare string, written as a mapping so that it can take [`within`](#looking-inside-another-element)
 - `{role: button, name: Save}` matches by ARIA role and (optionally) accessible name
 - `{text: ...}` matches by visible text
 - `{label: ...}` matches a form control by its label
+- `{named: ...}` stands for a target defined once in the front matter (see [Named targets](#named-targets))
+
+A mapping takes exactly one of `selector`, `role`, `text`, `label` and `named`, plus an optional `within`.
 
 Role, name, text and label matching is by case-insensitive substring. Prefer role and text over CSS selectors where you can; they survive markup changes better.
 
@@ -164,12 +168,78 @@ A target must match exactly one element, but pages often repeat elements: a list
 ```shotdoc
 - goto: /rows.html
 - click: "li:has-text('Take screenshots') >> role=checkbox"
+- click: {role: checkbox, within: "li:has-text('Write the docs')"}
 - click: "ul > li:nth-child(3) input.toggle"
 ```
 
-The first picks the checkbox inside the row that contains that text. The second picks by position, which is simpler but breaks if rows are reordered.
+The first picks the checkbox inside the row that contains that text. The second does the same with [`within`](#looking-inside-another-element), keeping the row and the checkbox apart, so the checkbox can be a role target. The third picks by position, which is simpler but breaks if rows are reordered.
 
 YAML needs quoting for these selectors. A selector containing a colon (`:has-text(...)`), `>>`, or quote characters must be in quotes. Use double quotes around the selector and single quotes inside, as above, or the reverse. A selector with a syntax error fails the step when it runs, and the message names the selector.
+
+#### Looking inside another element
+
+Any target mapping can take `within`, whose value is another target. The element is then looked for only inside the elements that `within` matches:
+
+```shotdoc
+- goto: /form.html
+- fill: {target: {label: Amount, within: "form.payment"}, value: "42"}
+- click: {role: button, name: Save, within: "#settings"}
+- click: {selector: "> div > button:nth-child(3)", within: "#settings"}
+```
+
+- `within` takes a target in any form, including one with its own `within`.
+- The `within` target may match several elements. Shotdoc looks inside all of them, and only the final element has to be unique. So `{role: button, name: Save, within: "ul.rows > li"}` works when exactly one row has a Save button, and fails with the number of matches when several do.
+- A selector that starts with `>` is matched from the `within` element: `"> div > button"` is a button in a `div` directly inside it.
+- `within` only looks inside. It does not narrow the result to an element that also matches something else.
+
+#### Named targets
+
+In an app without good hooks for its elements, targets become long selectors that repeat from block to block. Define them once in the document's front matter, under `shotdoc.targets`, and refer to them with `{named: ...}`:
+
+````markdown
+---
+shotdoc:
+  targets:
+    settings: "div.app > div > div:nth-child(2) > section"
+    save: {role: button, name: Save, within: {named: settings}}
+---
+
+```shotdoc
+- goto: /settings
+- fill: {target: {label: Email, within: {named: settings}}, value: ada@example.test}
+- click: {named: save}
+```
+
+Later in the document:
+
+```shotdoc
+- screenshot: {name: settings, target: {named: settings}}
+```
+````
+
+- A name may use letters, digits, hyphens and underscores. A definition is a target in any form, and may use other names in any order, as `save` uses `settings` above. Names that refer to each other in a cycle fail validation.
+- `{named: ...}` works wherever a target does: in steps, in a screenshot's `target`, `include`, `hide`, `mask` and `annotate`, in `wait` and `press`, in `within`, and in [defaults](#defaults-for-every-screenshot). A name is available to every block in the document.
+- A bare string is always a selector. A bare string that is the same as a defined name fails validation, since you most likely meant the name: write `{named: nav}` for the name, or `{selector: nav}` if you really mean the `<nav>` element.
+- An unknown name, a cycle or an invalid definition fails validation, before any browser starts.
+- A name stands for a description, not an element that was found once. The element is looked for afresh each time the name is used, so a name keeps working after the page navigates or re-renders.
+- Messages give the name and what it stands for, such as `save (role=button name="Save" within settings)`.
+- Names belong to one document. They cannot be used in `shotdoc.config.yaml`, so the [login check](#the-check) cannot use them.
+
+#### Reusing a target within one block
+
+Inside a single block, YAML anchors save repeating a target: `&row` labels a value and `*row` repeats it.
+
+```shotdoc
+- goto: /rows.html
+- hover: &row "li:has-text('Ship it')"
+- click: {selector: .destroy, within: *row}
+```
+
+Each block is read on its own, so an anchor does not reach the next block. Use a [named target](#named-targets) for that.
+
+#### When targets get long
+
+If you find yourself writing long structural selectors such as `div.app > div > div:nth-child(2) > section`, ask the app's developers for better hooks. A `data-testid` attribute (`[data-testid=save]`), an accessible name on a button or region (`aria-label`), a `<label>` tied to each form field, or landmark elements such as `<nav>` and `<main>` each give a target that survives a redesign. The same hooks make the app easier to test and more accessible.
 
 ### Pressing keys
 
@@ -262,6 +332,15 @@ Some things should not be in a screenshot: an account name, an avatar, a date th
 
 Targets are the same forms as everywhere else, with one difference: a `hide` or `mask` target may match several elements, and all of them are hidden or masked. That makes it easy to mask a date in every row. It must match at least one element. Shotdoc waits for one to appear, and the step fails if none does, so a selector that stops matching after a page change does not quietly leave the data in the image.
 
+With [`within`](#looking-inside-another-element), the match is limited to one part of the page, such as the dates in one table and not another:
+
+```shotdoc
+- goto: /rows.html
+- screenshot:
+    name: orders
+    mask: [{selector: td.date, within: "#orders"}]
+```
+
 Both apply to that one screenshot only. The page is put back afterwards, so later screenshots show the elements as normal. To leave the same element out of every screenshot in a document, declare it once as a [default](#defaults-for-every-screenshot).
 
 Masking removes the content from the image, so it does not suit a screenshot meant to show that content. If an image is one colour throughout after masking (a mask covering everything captured), the build fails as for any blank image, and the message mentions the mask.
@@ -281,7 +360,7 @@ shotdoc:
 ---
 ```
 
-The front matter is the YAML block at the very start of the file, between two lines of `---`. Shotdoc reads only the `shotdoc` key; anything else in it, such as a `title` for your site generator, is ignored.
+The front matter is the YAML block at the very start of the file, between two lines of `---`. Shotdoc reads only the `shotdoc` key, which takes `defaults` and [`targets`](#named-targets); anything else in the front matter, such as a `title` for your site generator, is ignored. Defaults may use named targets.
 
 - `hide`, `mask` and `maskColor` take the same values as on a screenshot and apply to every screenshot in the document.
 - A screenshot's own `hide` and `mask` are added to the defaults, not instead of them. A screenshot's own `maskColor` wins over the default one.
@@ -311,7 +390,25 @@ To point at something in a screenshot, give it an `annotate` list. Each item has
 - `arrow` draws an arrow beside the element, pointing at it. `from` is the side it sits on: `left` (the default), `right`, `top` or `bottom`.
 - `badge` draws a numbered circle on the element's top-left corner. Badges are numbered 1, 2, 3 in the order you list them, so write what each one means in the text next to the image ("1 is the delete button"). There is no text label option on purpose: a numbered badge and a sentence avoid text that does not fit and can be translated with the rest of the page.
 
-The value is a target in any of the usual forms, or a mapping with `target` and options. Every kind takes `color` (any CSS colour). The default is pink, and each annotation has a white outline so it shows on light and dark pages alike. An annotation's target must match exactly one element, and shotdoc waits for it to be visible, as for the screenshot's own target.
+The value is a target in any of the usual forms, or a mapping with `target` and options. When an annotation is on part of the screenshot's target, a [name](#named-targets) saves writing the target twice:
+
+````markdown
+---
+shotdoc:
+  targets:
+    toolbar: ".toolbar"
+---
+
+```shotdoc
+- goto: /rows.html
+- screenshot:
+    name: toolbar-save
+    target: {named: toolbar}
+    annotate:
+      - highlight: {role: button, name: Save, within: {named: toolbar}}
+```
+````
+ Every kind takes `color` (any CSS colour). The default is pink, and each annotation has a white outline so it shows on light and dark pages alike. An annotation's target must match exactly one element, and shotdoc waits for it to be visible, as for the screenshot's own target.
 
 `annotate` needs a `target` on the screenshot. The image grows to include every annotation: an arrow that points in from outside the target is not cropped away, and `padding` is added around the lot. A region cut off by the edge of the page is cut there.
 
@@ -353,7 +450,7 @@ A browser window opens at `auth.url`. Log in as you normally would, including an
 
 ### The check
 
-`check` is required, because a saved session can lapse without any error: an expired session often just shows a login page, and a build would happily screenshot it. The check loads a page (`check.url`, default `auth.url`) and waits for one thing that appears only when you are logged in, either a `visible` target or some `text`. Pick something the login page does not also show: a heading of the logged-in page, a "Sign out" link, your account menu. The HTTP status of the page is ignored, because some apps answer 404 for pages they render fine, so only what is on the page counts.
+`check` is required, because a saved session can lapse without any error: an expired session often just shows a login page, and a build would happily screenshot it. The check loads a page (`check.url`, default `auth.url`) and waits for one thing that appears only when you are logged in, either a `visible` target or some `text`. The `visible` target can use [`within`](#looking-inside-another-element), but not a [named target](#named-targets), since names are defined in a document and the configuration file does not belong to one. Pick something the login page does not also show: a heading of the logged-in page, a "Sign out" link, your account menu. The HTTP status of the page is ignored, because some apps answer 404 for pages they render fine, so only what is on the page counts.
 
 `check.url` can differ from `auth.url`. Some apps show the login page even when you are logged in, but redirect you to it from a private page. Check that private page instead.
 

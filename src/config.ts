@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { ShotdocError } from './errors.js';
+import { CONFIG_NAMES } from './parse/names.js';
 import { isMap, nonEmptyString, parseTarget, rejectUnknownKeys, StepError } from './parse/steps.js';
 import type { WaitCondition } from './parse/types.js';
 import { isAbsoluteUrl, resolveGoto } from './url.js';
@@ -282,7 +283,7 @@ function parseAuth(
   const checkUrl = check.url === undefined ? loginUrl : url(check.url, 'auth.check.url');
   const condition: Auth['check']['condition'] = guard(() =>
     check.visible !== undefined
-      ? { kind: 'visible', target: parseTarget(check.visible, '`auth.check.visible`') }
+      ? { kind: 'visible', target: parseTarget(check.visible, '`auth.check.visible`', CONFIG_NAMES) }
       : { kind: 'text', text: nonEmptyString(check.text, '`auth.check.text`') },
   );
 

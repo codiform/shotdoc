@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { md, runThen } from '../helpers/run.js';
 import { type FixtureServer, startFixtureServer } from '../helpers/server.js';
-import { pixel, shoot } from '../helpers/shot.js';
+import { pixel, shoot, shootDocument } from '../helpers/shot.js';
 
 let server: FixtureServer;
 beforeAll(async () => {
@@ -147,11 +147,14 @@ describe('mask', () => {
 
 describe('targets that match nothing', () => {
   test('a mask or hide target that never matches fails after the timeout, naming it and the option', async () => {
-    const [mask, hide] = await Promise.all([
+    const [mask, hide, scoped] = await Promise.all([
       failure(page('{name: s, mask: [".nope"]}')),
       failure(page('{name: s, hide: [{text: Nowhere}]}')),
+      failure('- goto: /scoping.html\n- screenshot: {name: s, mask: [{selector: .date, within: "#nowhere"}]}'),
     ]);
     expect(mask).toMatch(/doc\.md:1 \(step 2\): mask target css=\.nope: timed out after 10s/);
+    // A scope that matches nothing makes a mask target that matches nothing.
+    expect(scoped).toMatch(/doc\.md:1 \(step 2\): mask target css=\.date within css=#nowhere: timed out after 10s/);
     expect(hide).toMatch(/doc\.md:1 \(step 2\): hide target text="Nowhere": timed out after 10s/);
     expect(mask).not.toMatch(/exactly one/);
     expect(hide).not.toMatch(/exactly one/);
@@ -171,5 +174,39 @@ describe('blank captures under a mask', () => {
     const m = await failure('- goto: /swatch.html\n- screenshot: {name: s, target: "#swatch", padding: 0}');
     expect(m).not.toMatch(/mask/i);
     expect(m).toMatch(/add a wait step for something that appears when it is ready$/);
+  });
+});
+
+describe('scoped hide and mask', () => {
+  // test/fixtures/scoping.html: two purple dates inside #orders (centres 70,35 and 70,85), one outside (450,35).
+  const AT_O1 = [70, 35] as const;
+  const AT_O2 = [70, 85] as const;
+  const AT_LOOSE = [450, 35] as const;
+  const scoped = (shot: string) =>
+    `---\nshotdoc:\n  targets:\n    orders: "#orders"\n---\n\n${md(`- goto: /scoping.html\n- screenshot: ${shot}`)}`;
+
+  test('a scoped mask covers every match inside the scope and none outside it', async () => {
+    const { s } = await shootDocument(
+      server.url,
+      scoped('{name: s, mask: [{selector: .date, within: {named: orders}}]}'),
+      {
+        deviceScaleFactor: 1,
+      },
+    );
+    expect(pixel(s!, ...AT_O1)).toEqual(MASK);
+    expect(pixel(s!, ...AT_O2)).toEqual(MASK);
+    expect(pixel(s!, ...AT_LOOSE)).toEqual(PURPLE);
+  });
+
+  test('a scoped hide hides only inside the scope', async () => {
+    const { s } = await shootDocument(
+      server.url,
+      scoped('{name: s, hide: [{selector: .date, within: {named: orders}}]}'),
+      {
+        deviceScaleFactor: 1,
+      },
+    );
+    expect(pixel(s!, ...AT_O1)).toEqual(WHITE); // the #orders background shows through
+    expect(pixel(s!, ...AT_LOOSE)).toEqual(PURPLE);
   });
 });

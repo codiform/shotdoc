@@ -1,5 +1,8 @@
 ---
 shotdoc:
+  targets:
+    newTodo: {role: textbox, name: What needs to be done}
+    dentistRow: "li:has-text('Call the dentist')"
   defaults:
     hide: [{text: This is just a demo}]
 ---
@@ -12,7 +15,7 @@ When you first arrive on the TODO MVC page, you will see an empty list and a tex
 
 ```shotdoc
 - goto: /
-- wait: {visible: {role: textbox, name: What needs to be done}}
+- wait: {visible: {named: newTodo}}
 - screenshot:
     name: empty
     target: body
@@ -21,7 +24,7 @@ When you first arrive on the TODO MVC page, you will see an empty list and a tex
 You can type a task into that textbox:
 
 ```shotdoc
-- fill: {target: {role: textbox, name: What needs to be done}, value: Buy milk}
+- fill: {target: {named: newTodo}, value: Buy milk}
 - screenshot: {name: input, target: ".todoapp", padding: 12, alt: The TodoMVC app}
 ```
 
@@ -35,9 +38,9 @@ After you finish typing in the task, press enter to add the task:
 Add two more tasks the same way:
 
 ```shotdoc
-- fill: {target: {role: textbox, name: What needs to be done}, value: Water the plants}
+- fill: {target: {named: newTodo}, value: Water the plants}
 - press: Enter
-- fill: {target: {role: textbox, name: What needs to be done}, value: Call the dentist}
+- fill: {target: {named: newTodo}, value: Call the dentist}
 - press: Enter
 - screenshot: {name: three-tasks, target: body, alt: Three tasks in the list}
 ```
@@ -47,7 +50,7 @@ Add two more tasks the same way:
 Each task has a checkbox. You can mark it complete by clicking the checkbox:
 
 ```shotdoc
-- click: "li:has-text('Water the plants') >> role=checkbox"
+- click: {role: checkbox, within: "li:has-text('Water the plants')"}
 - wait: {text: 2 items left}
 - unhover:
 - screenshot: {name: completed, target: body, alt: The second task crossed out}
@@ -58,12 +61,12 @@ Each task has a checkbox. You can mark it complete by clicking the checkbox:
 The delete button appears only while the pointer is over a task. You can *hover* over the task to reveal a red 'x' button:
 
 ```shotdoc
-- hover: "li:has-text('Call the dentist')"
+- hover: {named: dentistRow}
 - screenshot:
     name: delete-button
     target: body
     alt: The delete button showing on the third task
-    annotate: [{highlight: "li:has-text('Call the dentist') .destroy"}]
+    annotate: [{highlight: {selector: .destroy, within: {named: dentistRow}}}]
 ```
 
 Double-click a task to edit it. Then fill in the new text and press Enter to save:

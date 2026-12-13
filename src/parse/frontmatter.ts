@@ -1,34 +1,48 @@
 import { isScalar, isMap as isYamlMap, parse, parseDocument } from 'yaml';
 import { ShotdocError } from '../errors.js';
+import { readTargets } from './definitions.js';
+import { type Names, NO_NAMES } from './names.js';
 import { asList, isMap, nonEmptyString, parseTargets, rejectUnknownKeys, StepError } from './steps.js';
 import { type Defaults, NO_DEFAULTS } from './types.js';
 
 /** A first line of `---`, then (optionally) a body, then a closing `---` or `...` line. */
 const FRONT_MATTER = /^﻿?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
-const SHOTDOC_KEYS = ['defaults'];
+const SHOTDOC_KEYS = ['defaults', 'targets'];
 const DEFAULTS_KEYS = ['hide', 'mask', 'maskColor'];
 
+export interface FrontMatter {
+  defaults: Defaults;
+  names: Names;
+  errors: ShotdocError[];
+}
+
 /**
- * Reads the document's front matter and returns the defaults in its `shotdoc.defaults`. Only the
- * `shotdoc` key is read: every other key belongs to someone else and is ignored. The source itself
- * is never changed, so block line numbers still count the front matter's lines.
+ * Reads the document's front matter and returns the defaults in its `shotdoc.defaults` and the named
+ * targets in its `shotdoc.targets`. Only the `shotdoc` key is read: every other key belongs to
+ * someone else and is ignored. The source itself is never changed, so block line numbers still count
+ * the front matter's lines.
  */
-export function readFrontMatter(source: string, file: string): { defaults: Defaults; errors: ShotdocError[] } {
+export function readFrontMatter(source: string, file: string): FrontMatter {
+  /** Nothing read: no defaults and no names, with the reason when it is a problem. */
+  const nothing = (reason?: string): FrontMatter => ({
+    defaults: NO_DEFAULTS,
+    names: NO_NAMES,
+    errors: reason ? [new ShotdocError(reason, { file })] : [],
+  });
   const found = FRONT_MATTER.exec(source);
   if (!found) {
-    return { defaults: NO_DEFAULTS, errors: [] };
+    return nothing();
   }
 
-  const fail = (reason: string) => ({ defaults: NO_DEFAULTS, errors: [new ShotdocError(reason, { file })] });
   let doc: unknown;
   try {
     doc = parse(found[1] ?? '');
   } catch (e) {
-    return fail(`the front matter is not valid YAML: ${(e as Error).message.split('\n')[0]}`);
+    return nothing(`the front matter is not valid YAML: ${(e as Error).message.split('\n')[0]}`);
   }
   if (!isMap(doc) || doc.shotdoc === undefined) {
-    return { defaults: NO_DEFAULTS, errors: [] };
+    return nothing();
   }
 
   const errors: ShotdocError[] = [];
@@ -45,11 +59,19 @@ export function readFrontMatter(source: string, file: string): { defaults: Defau
   };
 
   const defaults: Defaults = { hide: [], mask: [] };
+  let names: Names = NO_NAMES;
   attempt(() => {
     if (!isMap(doc.shotdoc)) {
       throw new StepError('the front matter `shotdoc` must be a mapping');
     }
-    rejectUnknownKeys(doc.shotdoc, SHOTDOC_KEYS, 'the front matter `shotdoc`');
+    attempt(() =>
+      rejectUnknownKeys(doc.shotdoc as Record<string, unknown>, SHOTDOC_KEYS, 'the front matter `shotdoc`'),
+    );
+    if (doc.shotdoc.targets !== undefined) {
+      const read = readTargets(doc.shotdoc.targets);
+      names = read.names;
+      errors.push(...read.errors.map((reason) => new ShotdocError(reason, { file })));
+    }
     const raw = doc.shotdoc.defaults;
     if (raw === undefined) {
       return;
@@ -73,7 +95,7 @@ export function readFrontMatter(source: string, file: string): { defaults: Defau
         continue;
       }
       const targets = attempt(() =>
-        parseTargets(asList(raw[key], `\`shotdoc.defaults.${key}\``, 'targets'), `shotdoc.defaults.${key}`),
+        parseTargets(asList(raw[key], `\`shotdoc.defaults.${key}\``, 'targets'), `shotdoc.defaults.${key}`, names),
       );
       if (targets) {
         defaults[key] = targets;
@@ -86,7 +108,7 @@ export function readFrontMatter(source: string, file: string): { defaults: Defau
       }
     }
   });
-  return { defaults, errors };
+  return { defaults, names, errors };
 }
 
 /**

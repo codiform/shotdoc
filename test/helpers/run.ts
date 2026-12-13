@@ -65,6 +65,16 @@ export async function runMd(
   }
 }
 
+/** Runs a Markdown document that is expected to fail, and returns the failure's message. */
+export async function failureOf(source: string, baseUrl: string, over: Partial<Config> = {}): Promise<string> {
+  try {
+    await runMd(source, baseUrl, over);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error('expected the build to fail');
+}
+
 /**
  * Runs a Markdown document's blocks in one session, then lets the test look at the live page
  * before the browser closes. Use this to assert on page state; use `runMd`/`shoot` for images.

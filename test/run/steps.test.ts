@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { md, runMd, runThen } from '../helpers/run.js';
+import { failureOf, md, runMd, runThen } from '../helpers/run.js';
 import { type FixtureServer, startFixtureServer } from '../helpers/server.js';
 
 let server: FixtureServer;
@@ -8,14 +8,7 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-const fails = async (source: string): Promise<string> => {
-  try {
-    await runMd(source, server.url);
-  } catch (e) {
-    return (e as Error).message;
-  }
-  throw new Error('expected the build to fail');
-};
+const fails = (source: string) => failureOf(source, server.url);
 
 describe('session', () => {
   test('uses configured viewport, scale, en-US and UTC', async () => {
